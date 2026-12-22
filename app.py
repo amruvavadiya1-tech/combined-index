@@ -76,7 +76,7 @@ def need_auth(fn):
     wrap.__name__ = fn.__name__
     return wrap
 
-def live_allowed(): return bool(APP_PASSWORD)  # password vagar token/live band
+def live_allowed(): return True  # dashboard login disabled; live endpoints are public
 
 # ---------------------------------------------------------------- upstox
 def _hdr(): return {"Accept": "application/json", "Authorization": f"Bearer {STATE['token']}"}
@@ -226,7 +226,6 @@ def login():
 def logout(): session.clear(); return jsonify(ok=True)
 
 @app.post("/api/token")
-@need_auth
 def set_token():
     if not live_allowed(): return jsonify(ok=False, error="Live mode mate server par APP_PASSWORD set karo."), 403
     t = str((request.get_json(silent=True) or {}).get("token", "")).strip()
