@@ -22,7 +22,7 @@ STATE = {"token": "", "cache": {}, "fails": {}}
 LOCK = threading.Lock()
 
 DEFAULT_CFG = {
-    "base": 25000, "lookback_days": 10, "tol": 0.0015, "cluster": 0.0015,
+    "base": 25000, "lookback_days": 30, "tol": 0.0015, "cluster": 0.0015,
     "indices": [
         {"name": "Nifty Capital Markets", "key": "", "ref": 6254.00},
         {"name": "Nifty Total Market", "key": "", "ref": 13590.10},
@@ -95,7 +95,7 @@ def _get(url, params=None):
 def fetch_5m(key, days):
     k = quote(key, safe="")
     today = pd.Timestamp.now(tz="Asia/Kolkata").normalize().tz_localize(None)
-    to, frm = today.strftime("%Y-%m-%d"), (today - pd.Timedelta(days=days + 4)).strftime("%Y-%m-%d")
+    to, frm = today.strftime("%Y-%m-%d"), (today - pd.DateOffset(months=1)).strftime("%Y-%m-%d")
     rows, errs = [], []
     r = _get(f"{API}/v3/historical-candle/{k}/minutes/5/{to}/{frm}")
     if r.ok: rows += r.json().get("data", {}).get("candles", [])
