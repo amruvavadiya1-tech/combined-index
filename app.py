@@ -198,10 +198,10 @@ def make_signals(c25, sup, res, tol):
         seen.add(s["t"]); lastbar[k] = i; uniq.append(s)
     return uniq
 
-def build(frames, cfg, mode):
+def build(frames, cfg, mode, timeframe=25):
     c5 = combine(frames, cfg)
     if len(c5) < 30: raise DataError("Pooru data nathi (30 thi ochha candle)")
-    c25, c4 = resample(c5, 25), resample(c5, 240)
+    c25, c4 = resample(c5, timeframe), resample(c5, 240)
     last = float(c5["close"].iloc[-1])
     days = c5.index.normalize().unique()
     prev = float(c5[c5.index.normalize() == days[-2]]["close"].iloc[-1]) if len(days) > 1 else None
@@ -214,7 +214,7 @@ def build(frames, cfg, mode):
             "change_pct": round((last / prev - 1) * 100, 2) if prev else None,
             "levels": {"support": sup, "resistance": res, "manual_support": man["support"], "manual_resistance": man["resistance"]},
             "signals": sigs[-30:], "last_bar": cs[-1]["t"], "updated": pd.Timestamp.now(tz="Asia/Kolkata").strftime("%H:%M:%S"),
-            "base": cfg["base"]}
+            "base": cfg["base"], "timeframe": timeframe}
 
 # ---------------------------------------------------------------- routes
 @app.get("/")
@@ -288,12 +288,12 @@ def data():
     cfg = load_cfg()
     if mode == "live" and not live_allowed():
         return jsonify(ok=False, error="Live mode mate server par APP_PASSWORD set karo.", code="config")
-    ck = (mode, STATE["token"][-6:])
+    timeframe = request.args.get("timeframe", "25")\n    if timeframe not in {"5", "15", "25", "60", "120", "240"}: timeframe = "25"\n    timeframe = int(timeframe)\n    ck = (mode, timeframe, STATE["token"][-6:])
     hit = STATE["cache"].get(ck)
     if hit and time.time() - hit[0] < 25: return jsonify(hit[1])
     try:
         frames = live_frames(cfg) if mode == "live" else sample_frames(cfg)
-        out = build(frames, cfg, mode)
+        out = build(frames, cfg, mode, timeframe)
     except TokenError as e: return jsonify(ok=False, error=str(e), code="token")
     except DataError as e: return jsonify(ok=False, error=str(e), code="data")
     except requests.RequestException: return jsonify(ok=False, error="Upstox sathe connection thayu nathi", code="net")
