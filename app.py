@@ -122,25 +122,6 @@ def live_frames(cfg):
     with ThreadPoolExecutor(4) as ex:
         return list(ex.map(lambda i: fetch_5m(i["key"], cfg["lookback_days"]), cfg["indices"]))
 
-# ---------------------------------------------------------------- sample
-def sample_frames(cfg):
-    rng = np.random.default_rng(7)
-    days = pd.bdate_range(end=pd.Timestamp.now(tz="Asia/Kolkata").normalize().tz_localize(None),
-                          periods=cfg["lookback_days"])
-    idx = pd.DatetimeIndex([d + pd.Timedelta(minutes=555 + 5 * i) for d in days for i in range(75)])
-    n = len(idx)
-    common = rng.normal(0, 0.0007, n)
-    out = []
-    for ind, beta in zip(cfg["indices"], (1.5, 1.0, 0.9, 0.9)):
-        ret = common * beta + rng.normal(0, 0.0003, n)
-        path = np.cumsum(ret); path -= path[-1]
-        close = ind["ref"] * np.exp(path)
-        open_ = np.r_[close[0], close[:-1]]
-        spread = np.abs(rng.normal(0, 0.0004, n))
-        out.append(pd.DataFrame({"open": open_, "high": np.maximum(open_, close) * (1 + spread),
-                                 "low": np.minimum(open_, close) * (1 - spread), "close": close}, index=idx))
-    return out
-
 # ---------------------------------------------------------------- maths
 def combine(frames, cfg):
     common = frames[0].index
@@ -284,9 +265,9 @@ def search():
 @app.get("/api/data")
 @need_auth
 def data():
-    mode = "live" if request.args.get("mode") == "live" else "sample"
+    mode = "live"
     cfg = load_cfg()
-    if mode == "live" and not live_allowed():
+    if not live_allowed():
         return jsonify(ok=False, error="Live mode mate server par APP_PASSWORD set karo.", code="config")
     timeframe = request.args.get("timeframe", "25")
     if timeframe not in {"5", "15", "25", "60", "120", "240"}: timeframe = "25"
@@ -295,7 +276,7 @@ def data():
     hit = STATE["cache"].get(ck)
     if hit and time.time() - hit[0] < 25: return jsonify(hit[1])
     try:
-        frames = live_frames(cfg) if mode == "live" else sample_frames(cfg)
+        frames = live_frames(cfg)
         out = build(frames, cfg, mode, timeframe)
     except TokenError as e: return jsonify(ok=False, error=str(e), code="token")
     except DataError as e: return jsonify(ok=False, error=str(e), code="data")
