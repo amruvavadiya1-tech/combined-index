@@ -294,11 +294,13 @@ def set_token():
     if not live_allowed(): return jsonify(ok=False, error="Live mode mate server par APP_PASSWORD set karo."), 403
     t = str((request.get_json(silent=True) or {}).get("token", "")).strip()
     if len(t) < 20: return jsonify(ok=False, error="Token khotu lage chhe"), 400
-    STATE["token"] = t; STATE["cache"].clear()
+    STATE["token"] = t; STATE["cache"].clear(); restart_market_stream()
     return jsonify(ok=True)
 
 @app.delete("/api/token")
-def clear_token(): STATE["token"] = os.environ.get("UPSTOX_ACCESS_TOKEN", "").strip(); STATE["cache"].clear(); return jsonify(ok=True, token_connected=bool(STATE["token"]))
+def clear_token():
+    STATE["token"] = os.environ.get("UPSTOX_ACCESS_TOKEN", "").strip(); STATE["cache"].clear(); restart_market_stream()
+    return jsonify(ok=True, token_connected=bool(STATE["token"]))
 
 @app.route("/api/settings", methods=["GET", "POST"])
 def settings():
@@ -306,7 +308,7 @@ def settings():
         if not live_allowed(): return jsonify(ok=False, error="APP_PASSWORD set karo."), 403
         try: cfg = clean_cfg(request.get_json(silent=True) or {})
         except Exception as e: return jsonify(ok=False, error=f"Settings khotu: {e}"), 400
-        save_cfg(cfg); STATE["cache"].clear()
+        save_cfg(cfg); STATE["cache"].clear(); restart_market_stream()
     return jsonify(ok=True, settings=load_cfg())
 
 @app.get("/api/search")
@@ -354,6 +356,8 @@ def data():
     except requests.RequestException: return jsonify(ok=False, error="Upstox sathe connection thayu nathi", code="net")
     STATE["cache"][ck] = (time.time(), out)
     return jsonify(out)
+
+start_market_stream_if_ready()
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)), debug=False)
