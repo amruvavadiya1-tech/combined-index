@@ -44,8 +44,8 @@ function values(){let a=Array.from({length:$('indices').querySelectorAll('input[
 function storeProfiles(){try{localStorage.setItem('combined4_profiles_v1',JSON.stringify(profiles))}catch(e){}}
 function initProfiles(current){
  let saved={};try{saved=JSON.parse(localStorage.getItem('combined4_profiles_v1')||'{}')||{}}catch(e){}
- if(saved.old&&saved.new){profiles={old:saved.old,new:saved.new};return}
- const old=[{name:'Nifty Capital Markets',key:'NSE_INDEX|Nifty Capital Mkt',ref:6254},{name:'Nifty Total Market',key:'NSE_INDEX|NIFTY TOTAL MKT',ref:13590.10},{name:'SNSX60',key:'BSE_INDEX|SNSX60',ref:34883.78},{name:'SS6535',key:'BSE_INDEX|SS6535',ref:35755.59}];
+ if(saved.old&&saved.new){profiles={old:{...saved.old,indices:(saved.old.indices||[]).filter(x=>String(x.name).toUpperCase()!=='SNSX60')},new:saved.new};storeProfiles();return}
+ const old=[{name:'Nifty Capital Markets',key:'NSE_INDEX|Nifty Capital Mkt',ref:6254},{name:'Nifty Total Market',key:'NSE_INDEX|NIFTY TOTAL MKT',ref:13590.10},{name:'SS6535',key:'BSE_INDEX|SS6535',ref:35755.59}];
  const isNew=current.indices?.some(x=>String(x.name).toUpperCase().includes('NIFTY 50')||String(x.name).toUpperCase().includes('BANK NIFTY'));
  profiles={old:{base:current.base||25000,indices:old},new:{base:current.base||25000,indices:isNew?current.indices:defaults.map(([name,key,ref])=>({name,key,ref}))}};
  storeProfiles();
