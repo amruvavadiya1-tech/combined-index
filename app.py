@@ -148,12 +148,18 @@ def _stream_worker(stop_event):
             stop_event.wait(3); continue
         try:
             auth = requests.get(f'{API}/v3/feed/market-data-feed/authorize',
-                headers={'Accept': '*/*', 'Authorization': f'Bearer {token}'},
-                timeout=15, allow_redirects=False)
-            if auth.status_code == 401: raise TokenError('Analytics token expired/revoked')
-            if auth.status_code != 302 or not auth.headers.get('Location'):
-                raise DataError(f'WebSocket authorization failed: HTTP {auth.status_code}')
-            ws_url = auth.headers['Location']
+                headers={'Accept': 'application/json', 'Authorization': f'Bearer {token}'},
+                timeout=15)
+            if auth.status_code == 401: raise TokenError('Upstox access token expired or revoked (HTTP 401)')
+            if auth.status_code != 200:
+                raise DataError(f'Upstox WebSocket authorization failed: HTTP {auth.status_code} - {auth.text[:180]}')
+            try:
+                auth_data = auth.json()
+                ws_url = auth_data.get('data', {}).get('authorized_redirect_uri')
+            except Exception:
+                ws_url = None
+            if not ws_url or not ws_url.startswith('wss://'):
+                raise DataError('Upstox authorization response did not contain a valid authorized_redirect_uri')
             ws = websocket.create_connection(ws_url, timeout=10, enable_multithread=True,
                                              suppress_origin=True)
             STREAM_SOCKET = ws
