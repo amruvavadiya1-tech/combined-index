@@ -61,7 +61,7 @@ def clean_cfg(d):
     cfg = load_cfg()
     cfg["base"] = float(d.get("base", cfg["base"]))
     inds = d.get("indices", cfg["indices"])
-    if len(inds) not in (3, 4): raise ValueError("3 athva 4 instruments joiye")
+    if len(inds) not in (3, 4, 5): raise ValueError("3 thi 5 instruments joiye")
     cfg["indices"] = [{"name": str(i["name"])[:40], "key": str(i.get("key", "")).strip()[:80],
                        "ref": float(i["ref"])} for i in inds]
     if any(i["ref"] <= 0 for i in cfg["indices"]): raise ValueError("ref positive hovo joiye")
@@ -142,7 +142,7 @@ def _stream_worker(stop_event):
     while not stop_event.is_set():
         token = STATE['token']; cfg = load_cfg()
         keys = [x['key'] for x in cfg['indices'] if x.get('key')]
-        if not token or len(keys) != len(cfg['indices']) or len(keys) not in (3, 4):
+        if not token or len(keys) != len(cfg['indices']) or len(keys) not in (3, 4, 5):
             STATE['live'].update({'connected': False, 'error': 'Token or instrument keys missing'})
             stop_event.wait(3); continue
         try:
