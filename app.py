@@ -2,13 +2,15 @@
 Combined 4 Index - Upstox dashboard (Flask).
 Sample mode (token vagar) + Live mode (Upstox API). Private-use analysis tool, order execution nathi.
 """
-import os, json, hmac, time, secrets, threading
+import os, json, hmac, time, secrets, threading, uuid
 from urllib.parse import quote
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import pandas as pd
 import requests
-from flask import Flask, request, jsonify, session, send_from_directory
+import websocket
+from MarketDataFeedV3_pb2 import FeedResponse
+from flask import Flask, request, jsonify, session, send_from_directory, Response
 
 app = Flask(__name__, static_folder="static", static_url_path="/static")
 app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
@@ -18,7 +20,10 @@ app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
 APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
 SETTINGS_PATH = os.environ.get("SETTINGS_PATH", "settings.json")
 API = "https://api.upstox.com"
-STATE = {"token": os.environ.get("UPSTOX_ACCESS_TOKEN", "").strip(), "cache": {}, "fails": {}}
+STATE = {"token": os.environ.get("UPSTOX_ACCESS_TOKEN", "").strip(), "cache": {}, "fails": {}, "live_prices": {}, "live": {"connected": False, "price": None, "change_pct": None, "ts": None, "error": "Starting stream", "received": [], "tick_count": 0}}
+STREAM_LOCK = threading.Lock()
+STREAM_STOP = None
+STREAM_SOCKET = None
 LOCK = threading.Lock()
 
 DEFAULT_CFG = {
