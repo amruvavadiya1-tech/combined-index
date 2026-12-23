@@ -122,6 +122,70 @@ def live_frames(cfg):
     with ThreadPoolExecutor(4) as ex:
         return list(ex.map(lambda i: fetch_5m(i["key"], cfg["lookback_days"]), cfg["indices"]))
 
+# ---------------------------------------------------------------- Upstox V3 real-time stream
+def _extract_ltpc(feed):
+    try:
+        if feed.HasField('ltpc'): return feed.ltpc
+        if feed.HasField('fullFeed'):
+            ff = feed.fullFeed
+            if ff.HasField('indexFF') and ff.indexFF.HasField('ltpc'): return ff.indexFF.ltpc
+            if ff.HasField('marketFF') and ff.marketFF.HasField('ltpc'): return ff.marketFF.ltpc
+    except Exception: pass
+    return None
+
+def _stream_worker(stop_event):
+    global STREAM_SOCKET
+    while not stop_event.is_set():
+        token = STATE['token']; cfg = load_cfg()
+        keys = [x['key'] for x in cfg['indices'] if x.get('key')]
+        if not token or len(keys) != 4:
+            STATE['live'].update({'connected': False, 'error': 'Token or four instrument keys missing'})
+            stop_event.wait(3); continue
+        try:
+            auth = requests.get(f'{API}/v3/feed/market-data-feed/authorize', headers={'Accept': '*/*', 'Authorization': f'Bearer {token}'}, timeout=15)
+            if auth.status_code == 401: raise TokenError('Analytics token expired/revoked')
+            auth.raise_for_status()
+            ws = websocket.create_connection(auth.json()['data']['authorized_redirect_uri'], timeout=10, enable_multithread=True, suppress_origin=True)
+            STREAM_SOCKET = ws
+            sub = {'guid': uuid.uuid4().hex, 'method': 'sub', 'data': {'mode': 'ltpc', 'instrumentKeys': keys}}
+            ws.send(json.dumps(sub).encode('utf-8'), opcode=websocket.ABNF.OPCODE_BINARY)
+            STATE['live'].update({'connected': True, 'error': '', 'ts': time.time()})
+            while not stop_event.is_set():
+                try:
+                    raw = ws.recv()
+                    if not raw: continue
+                    packet = FeedResponse(); packet.ParseFromString(raw if isinstance(raw, bytes) else raw.encode())
+                    if packet.type == 2: continue
+                    for key, feed in packet.feeds.items():
+                        ltpc = _extract_ltpc(feed)
+                        if ltpc and ltpc.ltp > 0: STATE['live_prices'][key] = float(ltpc.ltp)
+                    current = load_cfg()
+                    if all(x['key'] in STATE['live_prices'] for x in current['indices']):
+                        combined = sum(STATE['live_prices'][x['key']] / x['ref'] * current['base'] / 4 for x in current['indices'])
+                        STATE['live'].update({'connected': True, 'price': round(combined, 2), 'change_pct': round((combined / current['base'] - 1) * 100, 2), 'ts': time.time(), 'error': ''})
+                except websocket.WebSocketTimeoutException: continue
+            try: ws.close()
+            except Exception: pass
+        except TokenError as e:
+            STATE['live'].update({'connected': False, 'error': str(e)}); stop_event.wait(30)
+        except Exception as e:
+            STATE['live'].update({'connected': False, 'error': f'WebSocket reconnecting: {str(e)[:120]}'}); stop_event.wait(5)
+        finally:
+            try:
+                if STREAM_SOCKET: STREAM_SOCKET.close()
+            except Exception: pass
+            STREAM_SOCKET = None
+
+def restart_market_stream():
+    global STREAM_STOP
+    with STREAM_LOCK:
+        if STREAM_STOP: STREAM_STOP.set()
+        try:
+            if STREAM_SOCKET: STREAM_SOCKET.close()
+        except Exception: pass
+        STREAM_STOP = threading.Event()
+        threading.Thread(target=_stream_worker, args=(STREAM_STOP,), daemon=True, name='upstox-market-stream').start()
+
 # ---------------------------------------------------------------- maths
 def combine(frames, cfg):
     common = frames[0].index
@@ -257,6 +321,18 @@ def search():
                         for i in r.json().get("data", [])]
     except TokenError as e: return jsonify(ok=False, error=str(e), code="token")
     return jsonify(ok=True, results=res)
+
+@app.get("/api/stream")
+def stream_events():
+    def events():
+        last = None
+        while True:
+            payload = json.dumps(STATE["live"])
+            if payload != last:
+                yield "data: " + payload + "\n\n"
+                last = payload
+            time.sleep(0.5)
+    return Response(events(), mimetype="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 @app.get("/api/data")
 def data():
