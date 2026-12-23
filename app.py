@@ -186,6 +186,10 @@ def restart_market_stream():
         STREAM_STOP = threading.Event()
         threading.Thread(target=_stream_worker, args=(STREAM_STOP,), daemon=True, name='upstox-market-stream').start()
 
+def start_market_stream_if_ready():
+    if STATE['token'] and all(x.get('key') for x in load_cfg()['indices']):
+        restart_market_stream()
+
 # ---------------------------------------------------------------- maths
 def combine(frames, cfg):
     common = frames[0].index
