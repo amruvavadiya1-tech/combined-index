@@ -168,7 +168,11 @@ def _stream_worker(stop_event):
                     if packet.type == 2: continue
                     for key, feed in packet.feeds.items():
                         ltpc = _extract_ltpc(feed)
-                        if ltpc and ltpc.ltp > 0:\n                            STATE['live_prices'][key] = float(ltpc.ltp)\n                            STATE['live']['tick_count'] = STATE['live'].get('tick_count', 0) + 1\n                            STATE['live']['received'] = list(STATE['live_prices'].keys())\n                            STATE['live']['ts'] = time.time()
+                        if ltpc and ltpc.ltp > 0:
+                            STATE['live_prices'][key] = float(ltpc.ltp)
+                            STATE['live']['tick_count'] = STATE['live'].get('tick_count', 0) + 1
+                            STATE['live']['received'] = list(STATE['live_prices'].keys())
+                            STATE['live']['ts'] = time.time()
                     current = load_cfg()
                     if all(x['key'] in STATE['live_prices'] for x in current['indices']):
                         combined = sum(STATE['live_prices'][x['key']] / x['ref'] * current['base'] / 4 for x in current['indices'])
