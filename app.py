@@ -18,7 +18,7 @@ app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
 APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
 SETTINGS_PATH = os.environ.get("SETTINGS_PATH", "settings.json")
 API = "https://api.upstox.com"
-STATE = {"token": "", "cache": {}, "fails": {}}
+STATE = {"token": os.environ.get("UPSTOX_ACCESS_TOKEN", "").strip(), "cache": {}, "fails": {}}
 LOCK = threading.Lock()
 
 DEFAULT_CFG = {
@@ -234,7 +234,7 @@ def set_token():
     return jsonify(ok=True)
 
 @app.delete("/api/token")
-def clear_token(): STATE["token"] = ""; STATE["cache"].clear(); return jsonify(ok=True)
+def clear_token(): STATE["token"] = os.environ.get("UPSTOX_ACCESS_TOKEN", "").strip(); STATE["cache"].clear(); return jsonify(ok=True, token_connected=bool(STATE["token"]))
 
 @app.route("/api/settings", methods=["GET", "POST"])
 def settings():
