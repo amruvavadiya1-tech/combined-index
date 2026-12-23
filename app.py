@@ -142,10 +142,15 @@ def _stream_worker(stop_event):
             STATE['live'].update({'connected': False, 'error': 'Token or four instrument keys missing'})
             stop_event.wait(3); continue
         try:
-            auth = requests.get(f'{API}/v3/feed/market-data-feed/authorize', headers={'Accept': '*/*', 'Authorization': f'Bearer {token}'}, timeout=15)
+            auth = requests.get(f'{API}/v3/feed/market-data-feed/authorize',
+                headers={'Accept': '*/*', 'Authorization': f'Bearer {token}'},
+                timeout=15, allow_redirects=False)
             if auth.status_code == 401: raise TokenError('Analytics token expired/revoked')
-            auth.raise_for_status()
-            ws = websocket.create_connection(auth.json()['data']['authorized_redirect_uri'], timeout=10, enable_multithread=True, suppress_origin=True)
+            if auth.status_code != 302 or not auth.headers.get('Location'):
+                raise DataError(f'WebSocket authorization failed: HTTP {auth.status_code}')
+            ws_url = auth.headers['Location']
+            ws = websocket.create_connection(ws_url, timeout=10, enable_multithread=True,
+                                             suppress_origin=True)
             STREAM_SOCKET = ws
             sub = {'guid': uuid.uuid4().hex, 'method': 'sub', 'data': {'mode': 'ltpc', 'instrumentKeys': keys}}
             ws.send(json.dumps(sub).encode('utf-8'), opcode=websocket.ABNF.OPCODE_BINARY)
