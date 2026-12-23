@@ -31,7 +31,6 @@ DEFAULT_CFG = {
     "indices": [
         {"name": "Nifty Capital Markets", "key": "", "ref": 6254.00},
         {"name": "Nifty Total Market", "key": "", "ref": 13590.10},
-        {"name": "SNSX60", "key": "", "ref": 34883.78},
         {"name": "SS6535", "key": "", "ref": 35755.59},
     ],
     "manual": {"support": [], "resistance": []},
