@@ -16,7 +16,7 @@ function msg(t){$('message').textContent=t}
 function startLiveStream(){
  if(liveSource)liveSource.close();
  liveSource=new EventSource('/api/stream');
- liveSource.onmessage=e=>{try{const d=JSON.parse(e.data);if(d.connected&&d.price){applyLiveTick(d);msg('WebSocket connected · Real-time price streaming')}else if(d.error){msg(d.error)}}catch(err){}};
+ liveSource.onmessage=e=>{try{const d=JSON.parse(e.data);if(d.connected&&d.price){applyLiveTick(d);msg('LIVE STREAM · '+(d.received||[]).length+'/4 indices · '+d.tick_count+' ticks received')}else if(d.connected){msg('WebSocket connected · Waiting for ticks: '+(d.received||[]).length+'/4 indices')}else if(d.error){msg('LIVE STREAM ERROR · '+d.error)}}catch(err){}};
  liveSource.onerror=()=>msg('WebSocket reconnecting…');
 }
 function applyLiveTick(d){
