@@ -62,7 +62,7 @@ def clean_cfg(d):
     cfg = load_cfg()
     cfg["base"] = float(d.get("base", cfg["base"]))
     inds = d.get("indices", cfg["indices"])
-    if len(inds) != 4: raise ValueError("4 index joiye")
+    if len(inds) not in (3, 4): raise ValueError("3 athva 4 instruments joiye")
     cfg["indices"] = [{"name": str(i["name"])[:40], "key": str(i.get("key", "")).strip()[:80],
                        "ref": float(i["ref"])} for i in inds]
     if any(i["ref"] <= 0 for i in cfg["indices"]): raise ValueError("ref positive hovo joiye")
@@ -143,8 +143,8 @@ def _stream_worker(stop_event):
     while not stop_event.is_set():
         token = STATE['token']; cfg = load_cfg()
         keys = [x['key'] for x in cfg['indices'] if x.get('key')]
-        if not token or len(keys) != 4:
-            STATE['live'].update({'connected': False, 'error': 'Token or four instrument keys missing'})
+        if not token or len(keys) != len(cfg['indices']) or len(keys) not in (3, 4):
+            STATE['live'].update({'connected': False, 'error': 'Token or instrument keys missing'})
             stop_event.wait(3); continue
         try:
             auth = requests.get(f'{API}/v3/feed/market-data-feed/authorize',
@@ -181,7 +181,7 @@ def _stream_worker(stop_event):
                             STATE['live']['ts'] = time.time()
                     current = load_cfg()
                     if all(x['key'] in STATE['live_prices'] for x in current['indices']):
-                        combined = sum(STATE['live_prices'][x['key']] / x['ref'] * current['base'] / 4 for x in current['indices'])
+                        combined = sum(STATE['live_prices'][x['key']] / x['ref'] * current['base'] / len(current['indices']) for x in current['indices'])
                         STATE['live'].update({'connected': True, 'price': round(combined, 2), 'change_pct': round((combined / current['base'] - 1) * 100, 2), 'ts': time.time(), 'error': '', 'received': list(STATE['live_prices'].keys())})
                 except websocket.WebSocketTimeoutException: continue
             try: ws.close()
