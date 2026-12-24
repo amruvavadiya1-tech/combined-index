@@ -10,11 +10,11 @@
 <div class="panel"><b>Index Setup</b><p class="muted">પસંદ કરેલી profileના instrument key અને Reference Close (ગઈકાલનો બંધ ભાવ) સેટ કરો.</p><div id="indices"></div><div class="row"><button id="saveSettings">Save index settings</button><button id="findKeys">Find instrument keys</button></div><div id="searchResults"></div></div>
 
 <div class="panel" id="paperPanel">
- <b>SENSEX OPTIONS · PAPER TRADING</b>
+ <b>INDEX OPTIONS · PAPER TRADING</b>
  <p class="muted">Virtual capital ₹1,00,000 · CE / PE Buy · 1 lot per trade · કોઈ real order નહીં.</p>
- <div class="row"><div><label>Expiry</label><select id="paperExpiry"><option value="">Load expiry</option></select></div><div><label>Option Type</label><select id="paperType"><option value="CE">CE</option><option value="PE">PE</option></select></div><div><label>Strike (ATM default)</label><select id="paperStrike"><option value="">Load option chain</option></select></div></div>
- <div class="stats" style="margin-top:10px"><div><small>SENSEX SPOT</small><b id="paperSpot">—</b></div><div><small>OPTION PREMIUM</small><b id="paperPremium">—</b></div><div><small>LOT SIZE</small><b id="paperLot">—</b></div></div>
- <div class="row" style="margin-top:10px"><button id="paperLoad">Load SENSEX Options</button><button id="paperBuy">BUY 1 LOT (PAPER)</button></div>
+ <div class="row"><div><label>Index</label><select id="paperSymbol"><option value="BANKNIFTY">BANKNIFTY</option><option value="NIFTY">NIFTY 50</option><option value="SENSEX" selected>SENSEX</option></select></div><div><label>Expiry</label><select id="paperExpiry"><option value="">Load expiry</option></select></div><div><label>Option Type</label><select id="paperType"><option value="CE">CE</option><option value="PE">PE</option></select></div><div><label>Strike (ATM default)</label><select id="paperStrike"><option value="">Load option chain</option></select></div></div>
+ <div class="stats" style="margin-top:10px"><div><small>INDEX SPOT</small><b id="paperSpot">—</b></div><div><small>OPTION PREMIUM</small><b id="paperPremium">—</b></div><div><small>LOT SIZE</small><b id="paperLot">—</b></div></div>
+ <div class="row" style="margin-top:10px"><button id="paperLoad">Load Options</button><button id="paperBuy">BUY 1 LOT (PAPER)</button></div>
  <div class="row"><div><label>Stop Loss Premium (optional)</label><input id="paperSL" type="number" min="0" step="0.05" placeholder="Optional"></div><div><label>Target Premium (optional)</label><input id="paperTarget" type="number" min="0" step="0.05" placeholder="Optional"></div></div>
  <p class="muted" id="paperMessage">Connect Upstox token, then load option chain. Live quotes refresh automatically.</p>
  <div class="stats"><div><small>AVAILABLE CAPITAL</small><b id="paperCash">₹1,00,000</b></div><div><small>OPEN P&L</small><b id="paperOpenPnl">₹0.00</b></div><div><small>REALIZED P&L</small><b id="paperRealized">₹0.00</b></div></div>
@@ -77,8 +77,8 @@ document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement
 
 
 
-const PAPER_START=100000, PAPER_KEY='sensex_paper_trades_v1';
-let paperRows=[],paperExpiry='',paperLot=0,paperChain=null,paperTimer=null;
+const PAPER_START=100000, PAPER_KEY='index_options_paper_trades_v2';
+let paperRows=[],paperExpiry='',paperLot=0,paperChain=null,paperTimer=null,paperSymbol='SENSEX';
 function paperLoadState(){try{paperRows=JSON.parse(localStorage.getItem(PAPER_KEY)||'[]')||[]}catch(e){paperRows=[]}paperRender()}
 function paperSaveState(){localStorage.setItem(PAPER_KEY,JSON.stringify(paperRows));paperRender()}
 function paperCash(){return PAPER_START+paperRealized()-paperRows.filter(x=>x.status==='OPEN').reduce((s,x)=>s+x.entry*x.qty,0)}
@@ -107,7 +107,7 @@ function paperUpdatePremium(){
 async function paperRefresh(){
  if(!paperExpiry)return;
  try{
-  const d=await api('/api/paper/chain?expiry='+encodeURIComponent(paperExpiry));paperChain=d;
+  const d=await api('/api/paper/chain?symbol='+encodeURIComponent(paperSymbol)+'&expiry='+encodeURIComponent(paperExpiry));paperChain=d;
   const prev=Number($('paperStrike').value);
   const rows=d.rows.filter(x=>x.strike!=null&&(x.ce?.key||x.pe?.key)).sort((a,b)=>a.strike-b.strike);
   if(!rows.length)throw Error('Option chain ખાલી છે.');
@@ -128,7 +128,7 @@ async function paperRefresh(){
 }
 async function paperLoad(){
  try{
-  const d=await api('/api/paper/expiries');paperLot=Number(d.lot_size||0);
+  paperSymbol=$('paperSymbol').value;const d=await api('/api/paper/expiries?symbol='+encodeURIComponent(paperSymbol));paperLot=Number(d.lot_size||0);
   $('paperExpiry').innerHTML=d.expiries.map(x=>'<option value="'+x+'">'+x+'</option>').join('');
   paperExpiry=d.expiries[0];$('paperExpiry').value=paperExpiry;
   await paperRefresh();if(paperTimer)clearInterval(paperTimer);paperTimer=setInterval(paperRefresh,3000);
@@ -141,7 +141,7 @@ function paperBuy(){
  if(cost>paperCash()){$('paperMessage').textContent='Virtual capital પૂરતી નથી. આ 1 lotની કિંમત ₹'+cost.toFixed(2)+' છે.';return}
  const sl=Number($('paperSL').value||0),target=Number($('paperTarget').value||0);
  if((sl>0&&sl>=entry)||(target>0&&target<=entry)){$('paperMessage').textContent='BUY માટે SL entry કરતાં નીચે અને target entry કરતાં ઉપર હોવો જોઈએ.';return}
- paperRows.push({id:Date.now().toString(),symbol:'SENSEX',expiry:paperExpiry,type:x.type,strike:x.strike,key:x.key,entry,ltp:entry,qty,sl,target,status:'OPEN',openedAt:new Date().toISOString()});
+ paperRows.push({id:Date.now().toString(),symbol:paperSymbol,expiry:paperExpiry,type:x.type,strike:x.strike,key:x.key,entry,ltp:entry,qty,sl,target,status:'OPEN',openedAt:new Date().toISOString()});
  paperSaveState();$('paperMessage').textContent='Paper BUY recorded. No real order placed.';
 }
 function paperClose(id){
@@ -149,7 +149,7 @@ function paperClose(id){
  const price=Number(t.ltp||t.entry);t.exit=price;t.pnl=(price-t.entry)*t.qty;t.status='CLOSED';t.closedAt=new Date().toISOString();t.reason='Manual Exit';paperSaveState();
  $('paperMessage').textContent='Paper trade exited at ₹'+price.toFixed(2)+'.';
 }
-$('paperLoad').onclick=paperLoad;$('paperBuy').onclick=paperBuy;
+$('paperLoad').onclick=paperLoad;$('paperBuy').onclick=paperBuy;$('paperSymbol').onchange=()=>{if(paperTimer)clearInterval(paperTimer);paperExpiry='';paperChain=null;$('paperExpiry').innerHTML='<option value="">Load expiry</option>';$('paperStrike').innerHTML='<option value="">Load option chain</option>';$('paperSpot').textContent='—';$('paperPremium').textContent='—';$('paperLot').textContent='—';$('paperMessage').textContent='Index બદલાયો. Load Options દબાવો.'};
 $('paperType').onchange=paperUpdatePremium;$('paperStrike').onchange=paperUpdatePremium;
 $('paperExpiry').onchange=()=>{paperExpiry=$('paperExpiry').value;paperRefresh()};
 paperLoadState();
