@@ -81,7 +81,7 @@ const PAPER_START=100000, PAPER_KEY='sensex_paper_trades_v1';
 let paperRows=[],paperExpiry='',paperLot=0,paperChain=null,paperTimer=null;
 function paperLoadState(){try{paperRows=JSON.parse(localStorage.getItem(PAPER_KEY)||'[]')||[]}catch(e){paperRows=[]}paperRender()}
 function paperSaveState(){localStorage.setItem(PAPER_KEY,JSON.stringify(paperRows));paperRender()}
-function paperCash(){return PAPER_START-paperRows.filter(x=>x.status==='OPEN').reduce((s,x)=>s+x.entry*x.qty,0)}
+function paperCash(){return PAPER_START+paperRealized()-paperRows.filter(x=>x.status==='OPEN').reduce((s,x)=>s+x.entry*x.qty,0)}
 function paperRealized(){return paperRows.filter(x=>x.status==='CLOSED').reduce((s,x)=>s+(x.exit-x.entry)*x.qty,0)}
 function paperRender(){
  const open=paperRows.filter(x=>x.status==='OPEN'),closed=paperRows.filter(x=>x.status==='CLOSED');
