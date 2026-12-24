@@ -347,6 +347,46 @@ def search():
     except TokenError as e: return jsonify(ok=False, error=str(e), code="token")
     return jsonify(ok=True, results=res)
 
+
+# ---------------------------------------------------------------- SENSEX options paper-trading data (read-only; no order placement)
+SENSEX_KEY = "BSE_INDEX|SENSEX"
+
+@app.get("/api/paper/expiries")
+def paper_expiries():
+    if not STATE["token"]: return jsonify(ok=False, error="Pehla Upstox token connect karo."), 400
+    try:
+        r = _get(f"{API}/v2/option/contract", {"instrument_key": SENSEX_KEY})
+        if not r.ok: return jsonify(ok=False, error=f"Upstox option contracts HTTP {r.status_code}: {r.text[:160]}"), r.status_code
+        rows = r.json().get("data", [])
+        today = pd.Timestamp.now(tz="Asia/Kolkata").strftime("%Y-%m-%d")
+        rows = [x for x in rows if x.get("expiry") and x.get("expiry") >= today and x.get("instrument_type") in ("CE", "PE")]
+        expiries = sorted(set(x["expiry"] for x in rows))
+        lot = next((int(x.get("lot_size") or 0) for x in rows if x.get("lot_size")), 0)
+        if not expiries: return jsonify(ok=False, error="Upstoxમાં હાલ SENSEXના active option contracts મળ્યા નથી."), 404
+        return jsonify(ok=True, underlying_key=SENSEX_KEY, expiries=expiries, lot_size=lot)
+    except TokenError as e: return jsonify(ok=False, error=str(e)), 401
+    except requests.RequestException: return jsonify(ok=False, error="Upstox સાથે connection થયું નથી."), 502
+
+@app.get("/api/paper/chain")
+def paper_chain():
+    if not STATE["token"]: return jsonify(ok=False, error="Pehla Upstox token connect karo."), 400
+    expiry = request.args.get("expiry", "").strip()
+    if not expiry: return jsonify(ok=False, error="Expiry પસંદ કરો."), 400
+    try:
+        r = _get(f"{API}/v2/option/chain", {"instrument_key": SENSEX_KEY, "expiry_date": expiry})
+        if not r.ok: return jsonify(ok=False, error=f"Upstox option chain HTTP {r.status_code}: {r.text[:160]}"), r.status_code
+        rows = r.json().get("data", [])
+        out = []
+        for x in rows:
+            def side(v):
+                v = v or {}; md = v.get("market_data") or {}
+                return {"key": v.get("instrument_key"), "ltp": md.get("ltp"), "bid": md.get("bid_price"), "ask": md.get("ask_price")}
+            out.append({"strike": x.get("strike_price"), "spot": x.get("underlying_spot_price"),
+                        "ce": side(x.get("call_options")), "pe": side(x.get("put_options"))})
+        return jsonify(ok=True, expiry=expiry, rows=out, updated=pd.Timestamp.now(tz="Asia/Kolkata").strftime("%H:%M:%S"))
+    except TokenError as e: return jsonify(ok=False, error=str(e)), 401
+    except requests.RequestException: return jsonify(ok=False, error="Upstox સાથે connection થયું નથી."), 502
+
 @app.get("/api/stream")
 def stream_events():
     def events():
