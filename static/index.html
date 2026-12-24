@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="gu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0b1220"><link rel="manifest" href="/static/manifest.webmanifest"><link rel="icon" href="/static/icon.svg"><title>Combined 4 Index</title><script src="https://unpkg.com/lightweight-charts@4.2.2/dist/lightweight-charts.standalone.production.js"></script><style>
-:root{color-scheme:dark;font-family:system-ui,Arial;background:#0b1220;color:#e6edf7}*{box-sizing:border-box}body{margin:0;padding:14px;max-width:900px;margin:auto}h2{margin:4px 0}.muted{color:#91a0b5;font-size:13px}.panel{background:#121d2b;border:1px solid #29384b;border-radius:14px;padding:14px;margin:12px 0}.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1;min-width:120px}button,input{font:inherit;padding:10px;border:0;border-radius:9px;background:#263b55;color:white}input{background:#0c1624;border:1px solid #334155;width:100%}label{display:block;color:#91a0b5;font-size:13px;margin:8px 0 4px}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.stats div{background:#0c1624;padding:10px;border-radius:10px}.stats small{display:block;color:#91a0b5}.stats b{font-size:17px}#chart{height:400px}.chart-head{align-items:center;justify-content:space-between}.tf-row{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0}.tf-row button{min-width:44px;padding:8px 11px}.tf-row button.active{background:#24b47e;color:#071b14}#chartPanel:fullscreen{background:#0b1220;padding:14px;overflow:auto}#chartPanel:fullscreen #chart{height:calc(100vh - 150px)}#chartPanel:fullscreen .tf-row{margin:8px 0}.idx{display:grid;grid-template-columns:1fr 1.3fr 1fr;gap:7px;margin:7px 0}.signal{background:#0c1624;padding:8px;margin:5px 0;border-radius:8px}@media(max-width:520px){.idx{grid-template-columns:1fr}#chart{height:340px}}
+:root{color-scheme:dark;font-family:system-ui,Arial;background:#0b1220;color:#e6edf7}*{box-sizing:border-box}body{margin:0;padding:14px;max-width:900px;margin:auto}h2{margin:4px 0}.muted{color:#91a0b5;font-size:13px}.panel{background:#121d2b;border:1px solid #29384b;border-radius:14px;padding:14px;margin:12px 0}.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1;min-width:120px}button,input,select{font:inherit;padding:10px;border:0;border-radius:9px;background:#263b55;color:white}input,select{background:#0c1624;border:1px solid #334155;width:100%}label{display:block;color:#91a0b5;font-size:13px;margin:8px 0 4px}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.stats div{background:#0c1624;padding:10px;border-radius:10px}.stats small{display:block;color:#91a0b5}.stats b{font-size:17px}#chart{height:400px}.chart-head{align-items:center;justify-content:space-between}.tf-row{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0}.tf-row button{min-width:44px;padding:8px 11px}.tf-row button.active{background:#24b47e;color:#071b14}#chartPanel:fullscreen{background:#0b1220;padding:14px;overflow:auto}#chartPanel:fullscreen #chart{height:calc(100vh - 150px)}#chartPanel:fullscreen .tf-row{margin:8px 0}.idx{display:grid;grid-template-columns:1fr 1.3fr 1fr;gap:7px;margin:7px 0}.signal{background:#0c1624;padding:8px;margin:5px 0;border-radius:8px}@media(max-width:520px){.idx{grid-template-columns:1fr}#chart{height:340px}}
 </style></head><body>
 <h2>COMBINED INDEX</h2><div class="muted" id="chartSubtitle">Equal-weight combined index · Base 25,000 · 25-minute candles</div>
 <div class="panel stats"><div><small>LAST CLOSE</small><b id="last">—</b></div><div><small>CHANGE</small><b id="change">—</b></div><div><small>MODE / CANDLE</small><b id="mode">LIVE / 25M</b></div></div>
@@ -8,6 +8,19 @@
 <div class="panel"><b>Live connection</b><p class="muted">એક વખત Render Environmentમાં UPSTOX_ACCESS_TOKEN સેટ કરો; પછી Server Restart પછી પણ Token આપમેળે લોડ થશે. અહીંથી પણ તાત્કાલિક Token કનેક્ટ કરી શકો છો.</p><label>Today's Upstox access token</label><input id="token" type="password" autocomplete="off"><div class="row"><button id="saveToken">Connect token</button><button id="clearToken">Clear token</button></div><div class="row"></div></div>
 <div class="panel"><b>Combined Chart Profiles</b><p class="muted">જૂના અને નવા ચાર Index વચ્ચે એક ક્લિકથી બદલો.</p><div class="row"><select id="profileSelect"><option value="old">Old Combined 4 Index</option><option value="market">Market Participation · BSE/NSE</option></select><button id="switchProfile" type="button">Switch chart</button></div><p class="muted" id="profileStatus">Profile settings તમારા આ browserમાં સાચવાશે.</p></div>
 <div class="panel"><b>Index Setup</b><p class="muted">પસંદ કરેલી profileના instrument key અને Reference Close (ગઈકાલનો બંધ ભાવ) સેટ કરો.</p><div id="indices"></div><div class="row"><button id="saveSettings">Save index settings</button><button id="findKeys">Find instrument keys</button></div><div id="searchResults"></div></div>
+
+<div class="panel" id="paperPanel">
+ <b>SENSEX OPTIONS · PAPER TRADING</b>
+ <p class="muted">Virtual capital ₹1,00,000 · CE / PE Buy · 1 lot per trade · કોઈ real order નહીં.</p>
+ <div class="row"><div><label>Expiry</label><select id="paperExpiry"><option value="">Load expiry</option></select></div><div><label>Option Type</label><select id="paperType"><option value="CE">CE</option><option value="PE">PE</option></select></div><div><label>Strike (ATM default)</label><select id="paperStrike"><option value="">Load option chain</option></select></div></div>
+ <div class="stats" style="margin-top:10px"><div><small>SENSEX SPOT</small><b id="paperSpot">—</b></div><div><small>OPTION PREMIUM</small><b id="paperPremium">—</b></div><div><small>LOT SIZE</small><b id="paperLot">—</b></div></div>
+ <div class="row" style="margin-top:10px"><button id="paperLoad">Load SENSEX Options</button><button id="paperBuy">BUY 1 LOT (PAPER)</button></div>
+ <div class="row"><div><label>Stop Loss Premium (optional)</label><input id="paperSL" type="number" min="0" step="0.05" placeholder="Optional"></div><div><label>Target Premium (optional)</label><input id="paperTarget" type="number" min="0" step="0.05" placeholder="Optional"></div></div>
+ <p class="muted" id="paperMessage">Connect Upstox token, then load option chain. Live quotes refresh automatically.</p>
+ <div class="stats"><div><small>AVAILABLE CAPITAL</small><b id="paperCash">₹1,00,000</b></div><div><small>OPEN P&L</small><b id="paperOpenPnl">₹0.00</b></div><div><small>REALIZED P&L</small><b id="paperRealized">₹0.00</b></div></div>
+ <b>Open Trades</b><div id="paperOpenTrades" class="muted">No open trades.</div>
+ <b style="display:block;margin-top:12px">Trade History</b><div id="paperHistory" class="muted">No closed trades.</div>
+</div>
 <div class="panel"><b>Horizontal Line</b><p class="muted">ચાર્ટ પર તમારી પસંદગીના ભાવ પર આડી લાઇન ઉમેરો.</p><div class="row"><div><label>Price level</label><input id="linePrice" type="number" step="0.05" placeholder="ઉદાહરણ: 25000"></div><button id="addHorizontalLine" type="button">Add horizontal line</button></div><div id="lineList" class="muted"></div><div style="margin-top:14px"><b>Signals</b><div id="signals" class="muted">No signal yet.</div></div></div>
 <script>
 const $=id=>document.getElementById(id);let chart,series,mode='live',cfg={},installPrompt=null,timeframe=25,horizontalLines=[],profiles={},liveSource=null,loadedCandles=[];
@@ -63,6 +76,83 @@ $('fullscreen').onclick=async()=>{try{if(!document.fullscreenElement){await $('c
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)$('fullscreen').textContent='Full screen';setTimeout(()=>chart?.applyOptions({width:$('chart').clientWidth,height:$('chart').clientHeight}),150)});
 
 
+
+const PAPER_START=100000, PAPER_KEY='sensex_paper_trades_v1';
+let paperRows=[],paperExpiry='',paperLot=0,paperChain=null,paperTimer=null;
+function paperLoadState(){try{paperRows=JSON.parse(localStorage.getItem(PAPER_KEY)||'[]')||[]}catch(e){paperRows=[]}paperRender()}
+function paperSaveState(){localStorage.setItem(PAPER_KEY,JSON.stringify(paperRows));paperRender()}
+function paperCash(){return PAPER_START-paperRows.filter(x=>x.status==='OPEN').reduce((s,x)=>s+x.entry*x.qty,0)}
+function paperRealized(){return paperRows.filter(x=>x.status==='CLOSED').reduce((s,x)=>s+(x.exit-x.entry)*x.qty,0)}
+function paperRender(){
+ const open=paperRows.filter(x=>x.status==='OPEN'),closed=paperRows.filter(x=>x.status==='CLOSED');
+ const live=open.reduce((s,x)=>s+((Number(x.ltp||x.entry)-x.entry)*x.qty),0);
+ $('paperCash').textContent='₹'+paperCash().toLocaleString('en-IN',{maximumFractionDigits:2});
+ $('paperOpenPnl').textContent=(live>=0?'+₹':'-₹')+Math.abs(live).toFixed(2);
+ $('paperRealized').textContent=(paperRealized()>=0?'+₹':'-₹')+Math.abs(paperRealized()).toFixed(2);
+ $('paperOpenTrades').innerHTML=open.length?open.map(x=>'<div class="signal"><b>'+x.symbol+'</b> · '+x.type+' · '+x.strike+' · '+x.expiry+'<br>Entry ₹'+x.entry.toFixed(2)+' → LTP ₹'+Number(x.ltp||x.entry).toFixed(2)+' · Qty '+x.qty+' · P&L '+((Number(x.ltp||x.entry)-x.entry)*x.qty>=0?'+₹':'-₹')+Math.abs((Number(x.ltp||x.entry)-x.entry)*x.qty).toFixed(2)+'<br><button data-close="'+x.id+'">Exit Trade</button></div>').join(''):'No open trades.';
+ $('paperHistory').innerHTML=closed.length?closed.slice().reverse().slice(0,30).map(x=>'<div class="signal">'+x.symbol+' · '+x.type+' '+x.strike+' · Entry ₹'+x.entry.toFixed(2)+' / Exit ₹'+x.exit.toFixed(2)+' · '+(x.pnl>=0?'+₹':'-₹')+Math.abs(x.pnl).toFixed(2)+'</div>').join(''):'No closed trades.';
+ $('paperOpenTrades').querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>paperClose(b.dataset.close));
+}
+function paperSelected(){
+ if(!paperChain)return null;
+ const strike=Number($('paperStrike').value),type=$('paperType').value;
+ const row=paperChain.rows.find(x=>Number(x.strike)===strike);if(!row)return null;
+ const side=type==='CE'?row.ce:row.pe;return side&&side.key?{...side,strike, type,spot:row.spot}:null;
+}
+function paperUpdatePremium(){
+ const x=paperSelected();$('paperPremium').textContent=x&&x.ltp!=null?'₹'+Number(x.ltp).toFixed(2):'—';
+ $('paperSpot').textContent=x&&x.spot!=null?Number(x.spot).toFixed(2):'—';
+ $('paperLot').textContent=paperLot||'—';
+}
+async function paperRefresh(){
+ if(!paperExpiry)return;
+ try{
+  const d=await api('/api/paper/chain?expiry='+encodeURIComponent(paperExpiry));paperChain=d;
+  const prev=Number($('paperStrike').value);
+  const rows=d.rows.filter(x=>x.strike!=null&&(x.ce?.key||x.pe?.key)).sort((a,b)=>a.strike-b.strike);
+  if(!rows.length)throw Error('Option chain ખાલી છે.');
+  const spot=Number(rows.find(x=>x.spot)?.spot||0);
+  $('paperStrike').innerHTML=rows.map(x=>'<option value="'+x.strike+'">'+x.strike+'</option>').join('');
+  const atm=rows.reduce((best,x)=>Math.abs(x.strike-spot)<Math.abs(best.strike-spot)?x:best,rows[0]);
+  $('paperStrike').value=rows.some(x=>x.strike===prev)?String(prev):String(atm.strike);
+  for(const t of paperRows.filter(x=>x.status==='OPEN')){
+   const r=rows.find(z=>Number(z.strike)===Number(t.strike));const side=r&&(t.type==='CE'?r.ce:r.pe);
+   if(side&&Number(side.ltp)>0){t.ltp=Number(side.ltp);
+    if(t.sl>0&&t.ltp<=t.sl){t.exit=t.ltp;t.pnl=(t.exit-t.entry)*t.qty;t.status='CLOSED';t.closedAt=new Date().toISOString();t.reason='Stop Loss';}
+    else if(t.target>0&&t.ltp>=t.target){t.exit=t.ltp;t.pnl=(t.exit-t.entry)*t.qty;t.status='CLOSED';t.closedAt=new Date().toISOString();t.reason='Target';}
+   }
+  }
+  localStorage.setItem(PAPER_KEY,JSON.stringify(paperRows));paperUpdatePremium();paperRender();
+  $('paperMessage').textContent='Live option chain · Updated '+d.updated+' · Auto refresh 3 sec';
+ }catch(e){$('paperMessage').textContent=e.message}
+}
+async function paperLoad(){
+ try{
+  const d=await api('/api/paper/expiries');paperLot=Number(d.lot_size||0);
+  $('paperExpiry').innerHTML=d.expiries.map(x=>'<option value="'+x+'">'+x+'</option>').join('');
+  paperExpiry=d.expiries[0];$('paperExpiry').value=paperExpiry;
+  await paperRefresh();if(paperTimer)clearInterval(paperTimer);paperTimer=setInterval(paperRefresh,3000);
+ }catch(e){$('paperMessage').textContent=e.message}
+}
+function paperBuy(){
+ const x=paperSelected();if(!x||!(Number(x.ltp)>0)){ $('paperMessage').textContent='પહેલા valid live premium લોડ કરો.';return}
+ if(!paperLot){$('paperMessage').textContent='Upstox lot size મળ્યો નથી.';return}
+ const qty=paperLot,entry=Number(x.ltp),cost=entry*qty;
+ if(cost>paperCash()){$('paperMessage').textContent='Virtual capital પૂરતી નથી. આ 1 lotની કિંમત ₹'+cost.toFixed(2)+' છે.';return}
+ const sl=Number($('paperSL').value||0),target=Number($('paperTarget').value||0);
+ if((sl>0&&sl>=entry)||(target>0&&target<=entry)){$('paperMessage').textContent='BUY માટે SL entry કરતાં નીચે અને target entry કરતાં ઉપર હોવો જોઈએ.';return}
+ paperRows.push({id:Date.now().toString(),symbol:'SENSEX',expiry:paperExpiry,type:x.type,strike:x.strike,key:x.key,entry,ltp:entry,qty,sl,target,status:'OPEN',openedAt:new Date().toISOString()});
+ paperSaveState();$('paperMessage').textContent='Paper BUY recorded. No real order placed.';
+}
+function paperClose(id){
+ const t=paperRows.find(x=>x.id===id&&x.status==='OPEN');if(!t)return;
+ const price=Number(t.ltp||t.entry);t.exit=price;t.pnl=(price-t.entry)*t.qty;t.status='CLOSED';t.closedAt=new Date().toISOString();t.reason='Manual Exit';paperSaveState();
+ $('paperMessage').textContent='Paper trade exited at ₹'+price.toFixed(2)+'.';
+}
+$('paperLoad').onclick=paperLoad;$('paperBuy').onclick=paperBuy;
+$('paperType').onchange=paperUpdatePremium;$('paperStrike').onchange=paperUpdatePremium;
+$('paperExpiry').onchange=()=>{paperExpiry=$('paperExpiry').value;paperRefresh()};
+paperLoadState();
 $('saveToken').onclick=async()=>{try{await api('/api/token',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:$('token').value.trim()})});$('token').value='';msg('Token connected in server memory.')}catch(e){msg(e.message)}};
 $('clearToken').onclick=()=>api('/api/token',{method:'DELETE'}).then(()=>msg('Token cleared')).catch(e=>msg(e.message));
 $('saveSettings').onclick=save;$('switchProfile').onclick=switchProfile;
