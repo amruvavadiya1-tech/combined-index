@@ -46,10 +46,10 @@ function initProfiles(current){
  let saved={};try{saved=JSON.parse(localStorage.getItem('combined4_profiles_v1')||'{}')||{}}catch(e){}
  const fallbackOld=[{name:'Nifty Capital Markets',key:'NSE_INDEX|Nifty Capital Mkt',ref:6254},{name:'Nifty Total Market',key:'NSE_INDEX|NIFTY TOTAL MKT',ref:13590.10},{name:'SS6535',key:'BSE_INDEX|SS6535',ref:35755.59}];
  const cleanOld=(saved.old?.indices||[]).filter(x=>String(x.name).toUpperCase()!=='SNSX60');
- const marketDefault=[{name:'BSE Total Market',key:'BSE_INDEX|BSETMI',ref:1},{name:'BSE Capital Markets & Insurance',key:'',ref:1},{name:'NSE Total Market',key:'NSE_INDEX|NIFTY TOTAL MKT',ref:1},{name:'NSE Capital Market',key:'NSE_INDEX|Nifty Capital Mkt',ref:1}];
- const expectedMarketNames=['BSE Total Market','BSE Capital Markets & Insurance','NSE Total Market','NSE Capital Market'];
+ const marketDefault=[{name:'BSE Total Market',key:'',ref:1},{name:'NSE Total Market',key:'NSE_INDEX|NIFTY TOTAL MKT',ref:13590.10},{name:'NSE Capital Market',key:'NSE_INDEX|Nifty Capital Mkt',ref:6254.00}];
+ const expectedMarketNames=['BSE Total Market','NSE Total Market','NSE Capital Market'];
  const savedMarket=saved.market?.indices;
- const marketIsCorrect=Array.isArray(savedMarket)&&savedMarket.length===4&&expectedMarketNames.every((n,i)=>String(savedMarket[i]?.name||'').trim()===n);
+ const marketIsCorrect=Array.isArray(savedMarket)&&savedMarket.length===3&&expectedMarketNames.every((n,i)=>String(savedMarket[i]?.name||'').trim()===n);
  profiles={old:{base:saved.old?.base||current.base||25000,indices:cleanOld.length>=3?cleanOld:fallbackOld},market:{base:15000,indices:marketIsCorrect?savedMarket:marketDefault}};
  storeProfiles();
 }
