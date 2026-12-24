@@ -61,7 +61,7 @@ def clean_cfg(d):
     cfg = load_cfg()
     cfg["base"] = float(d.get("base", cfg["base"]))
     inds = d.get("indices", cfg["indices"])
-    if len(inds) not in (3, 4, 5): raise ValueError("3 thi 5 instruments joiye")
+    if len(inds) not in (2, 3, 4, 5): raise ValueError("2 thi 5 instruments joiye")
     cfg["indices"] = [{"name": str(i["name"])[:40], "key": str(i.get("key", "")).strip()[:80],
                        "ref": float(i["ref"])} for i in inds]
     if any(i["ref"] <= 0 for i in cfg["indices"]): raise ValueError("ref positive hovo joiye")
