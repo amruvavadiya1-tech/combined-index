@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="gu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0b1220"><link rel="manifest" href="/static/manifest.webmanifest"><link rel="icon" href="/static/icon.svg"><title>Combined 3 Index</title><script src="https://unpkg.com/lightweight-charts@4.2.2/dist/lightweight-charts.standalone.production.js"></script><style>
+<html lang="gu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0b1220"><link rel="manifest" href="/static/manifest.webmanifest"><link rel="icon" href="/static/icon.svg"><title>Combined 4 Index</title><script src="https://unpkg.com/lightweight-charts@4.2.2/dist/lightweight-charts.standalone.production.js"></script><style>
 :root{color-scheme:dark;font-family:system-ui,Arial;background:#0b1220;color:#e6edf7}*{box-sizing:border-box}body{margin:0;padding:14px;max-width:900px;margin:auto}h2{margin:4px 0}.muted{color:#91a0b5;font-size:13px}.panel{background:#121d2b;border:1px solid #29384b;border-radius:14px;padding:14px;margin:12px 0}.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1;min-width:120px}button,input,select{font:inherit;padding:10px;border:0;border-radius:9px;background:#263b55;color:white}input,select{background:#0c1624;border:1px solid #334155;width:100%}label{display:block;color:#91a0b5;font-size:13px;margin:8px 0 4px}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.stats div{background:#0c1624;padding:10px;border-radius:10px}.stats small{display:block;color:#91a0b5}.stats b{font-size:17px}#chart{height:400px}.chart-head{align-items:center;justify-content:space-between}.tf-row{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0}.tf-row button{min-width:44px;padding:8px 11px}.tf-row button.active{background:#24b47e;color:#071b14}#chartPanel:fullscreen{background:#0b1220;padding:14px;overflow:auto}#chartPanel:fullscreen #chart{height:calc(100vh - 150px)}#chartPanel:fullscreen .tf-row{margin:8px 0}.idx{display:grid;grid-template-columns:1fr 1.3fr 1fr;gap:7px;margin:7px 0}.signal{background:#0c1624;padding:8px;margin:5px 0;border-radius:8px}@media(max-width:520px){.idx{grid-template-columns:1fr}#chart{height:340px}}
 </style></head><body>
 <h2>COMBINED INDEX</h2><div class="muted" id="chartSubtitle">Equal-weight combined index · Base 25,000 · 25-minute candles</div>
@@ -57,11 +57,12 @@ function values(){let a=Array.from({length:$('indices').querySelectorAll('input[
 function storeProfiles(){try{localStorage.setItem('combined4_profiles_v1',JSON.stringify(profiles))}catch(e){}}
 function initProfiles(current){
  let saved={};try{saved=JSON.parse(localStorage.getItem('combined4_profiles_v1')||'{}')||{}}catch(e){}
- const fourDefaults=[{name:'SS6535',key:'BSE_INDEX|SS6535',ref:35755.59},{name:'NIFTY Total Market',key:'NSE_INDEX|NIFTY TOTAL MKT',ref:13590.10},{name:'NIFTY Capital Market',key:'NSE_INDEX|Nifty Capital Mkt',ref:6254}];
+ const fourDefaults=[{name:'NIFTY 50',key:'NSE_INDEX|Nifty 50',ref:25465.20},{name:'BANKNIFTY',key:'NSE_INDEX|Nifty Bank',ref:62739.00},{name:'FINNIFTY',key:'NSE_INDEX|Nifty Fin Service',ref:28250.80},{name:'NIFTY NEXT 50',key:'NSE_INDEX|Nifty Next 50',ref:71826.10}];
  const previous=saved.old?.indices||[];
  const fourIndices=fourDefaults.map(d=>{const match=previous.find(x=>x.key===d.key||String(x.name).toUpperCase()===d.name.toUpperCase());return match?{...d,ref:Number(match.ref)||d.ref}:d});
- const twoDefaults=[fourIndices[2],fourIndices[1]];
- profiles={old:{base:saved.old?.base||25000,indices:fourIndices},two:{base:15000,indices:twoDefaults}};
+ const twoPrevious=saved.two?.indices||[];
+ const twoDefaults=[{name:'NIFTY Capital Market',key:'NSE_INDEX|Nifty Capital Mkt',ref:6254},{name:'NIFTY Total Market',key:'NSE_INDEX|NIFTY TOTAL MKT',ref:13590.10}].map(d=>{const match=twoPrevious.find(x=>x.key===d.key)||previous.find(x=>x.key===d.key);return match?{...d,ref:Number(match.ref)||d.ref}:d});
+ profiles={old:{base:25000,indices:fourIndices},two:{base:15000,indices:twoDefaults}};
  storeProfiles();
 }
 function setProfileSelect(){ $('profileSelect').value=cfg.activeProfile||'old'; }
