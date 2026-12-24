@@ -348,32 +348,42 @@ def search():
     return jsonify(ok=True, results=res)
 
 
-# ---------------------------------------------------------------- SENSEX options paper-trading data (read-only; no order placement)
-SENSEX_KEY = "BSE_INDEX|SENSEX"
+# ---------------------------------------------------------------- Options paper-trading market data (read-only; no order placement)
+PAPER_UNDERLYINGS = {
+    "BANKNIFTY": {"name": "BANKNIFTY", "key": "NSE_INDEX|Nifty Bank"},
+    "NIFTY": {"name": "NIFTY 50", "key": "NSE_INDEX|Nifty 50"},
+    "SENSEX": {"name": "SENSEX", "key": "BSE_INDEX|SENSEX"},
+}
 
 @app.get("/api/paper/expiries")
 def paper_expiries():
     if not STATE["token"]: return jsonify(ok=False, error="Pehla Upstox token connect karo."), 400
+    symbol = request.args.get("symbol", "SENSEX").upper()
+    underlying = PAPER_UNDERLYINGS.get(symbol)
+    if not underlying: return jsonify(ok=False, error="Invalid option index."), 400
     try:
-        r = _get(f"{API}/v2/option/contract", {"instrument_key": SENSEX_KEY})
+        r = _get(f"{API}/v2/option/contract", {"instrument_key": underlying["key"]})
         if not r.ok: return jsonify(ok=False, error=f"Upstox option contracts HTTP {r.status_code}: {r.text[:160]}"), r.status_code
         rows = r.json().get("data", [])
         today = pd.Timestamp.now(tz="Asia/Kolkata").strftime("%Y-%m-%d")
         rows = [x for x in rows if x.get("expiry") and x.get("expiry") >= today and x.get("instrument_type") in ("CE", "PE")]
         expiries = sorted(set(x["expiry"] for x in rows))
         lot = next((int(x.get("lot_size") or 0) for x in rows if x.get("lot_size")), 0)
-        if not expiries: return jsonify(ok=False, error="Upstoxમાં હાલ SENSEXના active option contracts મળ્યા નથી."), 404
-        return jsonify(ok=True, underlying_key=SENSEX_KEY, expiries=expiries, lot_size=lot)
+        if not expiries: return jsonify(ok=False, error=f"Upstoxમાં હાલ {underlying['name']}ના active option contracts મળ્યા નથી."), 404
+        return jsonify(ok=True, symbol=symbol, underlying_key=underlying["key"], expiries=expiries, lot_size=lot)
     except TokenError as e: return jsonify(ok=False, error=str(e)), 401
     except requests.RequestException: return jsonify(ok=False, error="Upstox સાથે connection થયું નથી."), 502
 
 @app.get("/api/paper/chain")
 def paper_chain():
     if not STATE["token"]: return jsonify(ok=False, error="Pehla Upstox token connect karo."), 400
+    symbol = request.args.get("symbol", "SENSEX").upper()
+    underlying = PAPER_UNDERLYINGS.get(symbol)
     expiry = request.args.get("expiry", "").strip()
+    if not underlying: return jsonify(ok=False, error="Invalid option index."), 400
     if not expiry: return jsonify(ok=False, error="Expiry પસંદ કરો."), 400
     try:
-        r = _get(f"{API}/v2/option/chain", {"instrument_key": SENSEX_KEY, "expiry_date": expiry})
+        r = _get(f"{API}/v2/option/chain", {"instrument_key": underlying["key"], "expiry_date": expiry})
         if not r.ok: return jsonify(ok=False, error=f"Upstox option chain HTTP {r.status_code}: {r.text[:160]}"), r.status_code
         rows = r.json().get("data", [])
         out = []
@@ -383,7 +393,7 @@ def paper_chain():
                 return {"key": v.get("instrument_key"), "ltp": md.get("ltp"), "bid": md.get("bid_price"), "ask": md.get("ask_price")}
             out.append({"strike": x.get("strike_price"), "spot": x.get("underlying_spot_price"),
                         "ce": side(x.get("call_options")), "pe": side(x.get("put_options"))})
-        return jsonify(ok=True, expiry=expiry, rows=out, updated=pd.Timestamp.now(tz="Asia/Kolkata").strftime("%H:%M:%S"))
+        return jsonify(ok=True, symbol=symbol, expiry=expiry, rows=out, updated=pd.Timestamp.now(tz="Asia/Kolkata").strftime("%H:%M:%S"))
     except TokenError as e: return jsonify(ok=False, error=str(e)), 401
     except requests.RequestException: return jsonify(ok=False, error="Upstox સાથે connection થયું નથી."), 502
 
