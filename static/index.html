@@ -69,7 +69,7 @@ function initProfiles(current){
  const twoPrevious=saved.two?.indices||[];
  const twoDefaults=[{name:'NIFTY Capital Market',key:'NSE_INDEX|Nifty Capital Mkt',ref:6254},{name:'NIFTY Total Market',key:'NSE_INDEX|NIFTY TOTAL MKT',ref:13590.10}].map(d=>{const match=twoPrevious.find(x=>x.key===d.key)||oldIndices.find(x=>x.key===d.key);return match?{...d,ref:Number(match.ref)||d.ref}:d});
  const breadthPrevious=saved.breadth?.indices||[];
- const breadthDefaults=[{name:'NIFTY Total Market',key:'NSE_INDEX|NIFTY TOTAL MKT',ref:13590.10},{name:'NIFTY Capital Market',key:'NSE_INDEX|Nifty Capital Mkt',ref:6254},{name:'NIFTY Midcap 150',key:'NSE_INDEX|Nifty Midcap 150',ref:1}];
+ const breadthDefaults=[{name:'NIFTY Total Market',key:'NSE_INDEX|NIFTY TOTAL MKT',ref:13590.10},{name:'NIFTY Capital Market',key:'NSE_INDEX|Nifty Capital Mkt',ref:6254},{name:'NIFTY Midcap 150',key:'NSE_INDEX|NIFTY MIDCAP 150',ref:22295.55}];
  const breadthIndices=breadthDefaults.map(d=>{const match=breadthPrevious.find(x=>x.key===d.key)||oldIndices.find(x=>x.key===d.key);return match?{...d,ref:Number(match.ref)||d.ref}:d});
  profiles={old:{base:25000,indices:oldIndices},four:{base:25000,indices:fourIndices},five:{base:25000,indices:fiveIndices},two:{base:15000,indices:twoDefaults},breadth:{base:15000,indices:breadthIndices}};
  storeProfiles();
