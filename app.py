@@ -409,6 +409,47 @@ def stream_events():
             time.sleep(0.5)
     return Response(events(), mimetype="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
+@app.get("/api/daily-history")
+def daily_history():
+    if not STATE["token"]:
+        return jsonify(ok=False, error="Pehla Upstox token connect karo."), 401
+    cfg = load_cfg()
+    if len(cfg["indices"]) not in (2, 3, 4, 5) or any(not x.get("key") for x in cfg["indices"]):
+        return jsonify(ok=False, error="Badha index na instrument keys set karo."), 400
+    today = pd.Timestamp.now(tz="Asia/Kolkata").normalize()
+    to_date = today.strftime("%Y-%m-%d")
+    from_date = (today - pd.DateOffset(days=370)).strftime("%Y-%m-%d")
+    try:
+        def fetch_daily(item):
+            key = quote(item["key"], safe="")
+            r = _get(f"{API}/v3/historical-candle/{key}/days/1/{to_date}/{from_date}")
+            if not r.ok:
+                raise DataError(f"{item['name']}: Upstox HTTP {r.status_code} {r.text[:120]}")
+            rows = r.json().get("data", {}).get("candles", [])
+            df = _parse(rows)
+            if df.empty:
+                raise DataError(f"{item['name']}: daily history not returned")
+            return df / item["ref"] * cfg["base"]
+        with ThreadPoolExecutor(max_workers=len(cfg["indices"])) as ex:
+            frames = list(ex.map(fetch_daily, cfg["indices"]))
+        common = frames[0].index
+        for frame in frames[1:]:
+            common = common.intersection(frame.index)
+        if common.empty:
+            raise DataError("Indices ma common daily dates nathi.")
+        combined = sum((frame.loc[common] / len(frames) for frame in frames))
+        candles = [{"t": int(pd.Timestamp(t, tz="Asia/Kolkata").timestamp()),
+                    "o": round(float(row.open), 2), "h": round(float(row.high), 2),
+                    "l": round(float(row.low), 2), "c": round(float(row.close), 2)}
+                   for t, row in combined.iterrows()]
+        return jsonify(ok=True, mode="HISTORICAL DAILY", candles=candles,
+                       base=cfg["base"], count=len(candles), from_date=from_date,
+                       to_date=to_date, timeframe="1D")
+    except TokenError as e:
+        return jsonify(ok=False, error=str(e)), 401
+    except (DataError, requests.RequestException) as e:
+        return jsonify(ok=False, error=str(e)), 502
+
 @app.get("/api/data")
 def data():
     mode = "live"
