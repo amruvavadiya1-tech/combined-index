@@ -11,7 +11,7 @@
 
 <div class="panel" id="agentPanel">
  <b>AI AGENT · TWO COMBINED CHARTS</b>
- <p class="muted">6-minute scalping analysis · Chart A: SS6535 + NIFTY Total + NIFTY Capital · Chart B: NIFTY 50 + BANKNIFTY + FINNIFTY + NIFTY NEXT 50 + NIFTY Total. Signals only; no real orders.</p>
+ <p class="muted">25-minute scalping analysis · Chart A: SS6535 + NIFTY Total + NIFTY Capital · Chart B: NIFTY 50 + BANKNIFTY + FINNIFTY + NIFTY NEXT 50 + NIFTY Total. Signals only; no real orders.</p>
  <div class="row"><button id="agentManual" type="button">Manual Analysis</button><button id="agentAuto" type="button">Start Automatic Monitoring</button></div>
  <p class="muted" id="agentStatus">Agent બંધ છે. Manual Analysis દબાવીને તપાસો અથવા Automatic Monitoring શરૂ કરો.</p>
  <div id="agentDecision" class="signal">હજુ કોઈ વિશ્લેષણ થયું નથી.</div>
@@ -29,7 +29,7 @@
  <b>Open Trades</b><div id="paperOpenTrades" class="muted">No open trades.</div>
  <b style="display:block;margin-top:12px">Trade History</b><div id="paperHistory" class="muted">No closed trades.</div>
 </div>
-<div class="panel"><b>Trading Levels · Horizontal Lines</b><p class="muted">Entry માટે Black, Stop-Loss માટે Red અને Take Profit માટે Green line ઉમેરો. દરેક Combined Chart profileની lines અલગ સાચવાશે અને તમે Delete ન કરો ત્યાં સુધી રહેશે.</p><div class="row"><div><label>Line type</label><select id="lineType"><option value="ENTRY">ENTRY · Black</option><option value="SL">STOP-LOSS · Red</option><option value="TP">TAKE PROFIT · Green</option></select></div><div><label>Price level</label><input id="linePrice" type="number" step="0.05" placeholder="ઉદાહરણ: 25000"></div></div><button id="addHorizontalLine" type="button">Add trading level</button><div id="lineList" class="muted"></div></div>
+<div class="panel"><b>Trading Levels · Horizontal Lines</b><p class="muted">Entry માટે Black, Stop-Loss માટે Red અને Take Profit માટે Green line ઉમેરો. દરેક Combined Chart profileની lines અલગ સાચવાશે અને તમે Delete ન કરો ત્યાં સુધી રહેશે.</p><div class="row"><div><label>Line type</label><select id="lineType"><option value="ENTRY">ENTRY · Black</option><option value="RISK">STOP-LOSS / TAKE PROFIT · Blue</option></select></div><div><label>Price level</label><input id="linePrice" type="number" step="0.05" placeholder="ઉદાહરણ: 25000"></div></div><button id="addHorizontalLine" type="button">Add trading level</button><div id="lineList" class="muted"></div></div>
 <script>
 const $=id=>document.getElementById(id);let chart,series,mode='live',cfg={},installPrompt=null,timeframe=25,horizontalLines=[],profiles={},liveSource=null,loadedCandles=[],historicalDaily=false;
 async function api(url,opts={}){let r=await fetch(url,{credentials:'same-origin',...opts}),d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'HTTP '+r.status);return d}
@@ -57,19 +57,22 @@ function applyLiveTick(d){
  $('mode').textContent='LIVE / '+(timeframe===60?'1H':timeframe===120?'2H':timeframe===240?'4H':timeframe+'M');
 }
 function init(){if(!window.LightweightCharts){msg('Chart library load ન થઈ. Internet તપાસો.');return}chart=LightweightCharts.createChart($('chart'),{layout:{background:{color:'#ffffff'},textColor:'#344054'},grid:{vertLines:{color:'#eef1f5'},horzLines:{color:'#eef1f5'}},timeScale:{timeVisible:true}});series=chart.addCandlestickSeries({upColor:'#24b47e',downColor:'#ef5350',borderUpColor:'#24b47e',borderDownColor:'#ef5350',wickUpColor:'#24b47e',wickDownColor:'#ef5350'})}
-const LINE_COLORS={ENTRY:'#111827',SL:'#e53935',TP:'#16a34a'};
+const LINE_COLORS={ENTRY:'#111827',RISK:'#2563eb'};
 function activeLineProfile(){return $('profileSelect')?.value||cfg.activeProfile||'old'}
 function lineStoreKey(){return 'combined_trading_levels_v1_'+activeLineProfile()}
 function persistLines(){try{localStorage.setItem(lineStoreKey(),JSON.stringify(horizontalLines.map(x=>({type:x.type,price:x.price}))))}catch(e){msg('Lines save ન થઈ શકી: browser storage unavailable.')}}
 function clearRenderedLines(){horizontalLines.forEach(x=>{if(x.line&&series)series.removePriceLine(x.line)});horizontalLines=[]}
 function drawSavedLines(){
+ clearRenderedLines();
  let rows=[];try{rows=JSON.parse(localStorage.getItem(lineStoreKey())||'[]')||[]}catch(e){rows=[]}
+ rows=rows.map(x=>({type:(x.type==='SL'||x.type==='TP')?'RISK':x.type,price:Number(x.price)}));
  horizontalLines=rows.filter(x=>LINE_COLORS[x.type]&&Number.isFinite(Number(x.price))&&Number(x.price)>0).map(x=>({type:x.type,price:Number(x.price),line:null}));
+ persistLines();
  horizontalLines.forEach(x=>{x.line=series.createPriceLine({price:x.price,color:LINE_COLORS[x.type],lineWidth:2,lineStyle:0,axisLabelVisible:true,title:x.type==='ENTRY'?'ENTRY':x.type==='SL'?'STOP-LOSS':'TAKE PROFIT'})});
  renderLines();
 }
 function renderLines(){
- $('lineList').innerHTML=horizontalLines.length?horizontalLines.map((x,i)=>'<div class="signal row" style="align-items:center"><span style="color:'+LINE_COLORS[x.type]+'"><b>'+x.type+'</b> · '+x.price+'</span><button type="button" data-delete-line="'+i+'">Delete</button></div>').join(''):'No trading levels saved for this profile.';
+ $('lineList').innerHTML=horizontalLines.length?horizontalLines.map((x,i)=>'<div class="signal row" style="align-items:center"><span style="color:'+LINE_COLORS[x.type]+'"><b>'+(x.type==='ENTRY'?'ENTRY':'BLUE LEVEL')+'</b> · '+x.price+'</span><button type="button" data-delete-line="'+i+'">Delete</button></div>').join(''):'No trading levels saved for this profile.';
  $('lineList').querySelectorAll('button[data-delete-line]').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.deleteLine);if(horizontalLines[i].line)series.removePriceLine(horizontalLines[i].line);horizontalLines.splice(i,1);persistLines();renderLines();msg('Trading level deleted.')});
 }
 async function refresh(){try{let d=await api(historicalDaily?'/api/daily-history':'/api/data?mode='+mode+'&timeframe='+timeframe);if(!d||d.ok===false)throw Error(d?.error||'Chart data unavailable. Check index keys and Upstox token.');if(!Array.isArray(d.candles))throw Error(d.error||'Chart API did not return candles. Check Index Setup, instrument keys and Reference Close.');$('chartSubtitle').textContent='Equal-weight combined index · Base '+Number(d.base||cfg.base||25000).toLocaleString('en-IN')+' · '+(historicalDaily?'1-year daily':timeframe===60?'1-hour':timeframe===120?'2-hour':timeframe===240?'4-hour':timeframe+'-minute')+' candles';loadedCandles=d.candles.map(c=>({time:c.t,open:c.o,high:c.h,low:c.l,close:c.c}));series.setData(loadedCandles);drawSavedLines();chart.timeScale().fitContent();$('last').textContent=d.last??'—';$('change').textContent=d.change_pct==null?'—':d.change_pct+'%';$('mode').textContent=(d.mode||mode).toUpperCase()+' / '+(historicalDaily?'1D':timeframe+'M');msg(historicalDaily?'1-year historical daily candles loaded.':'Live candles loaded.')}catch(e){msg(e.message)}}
@@ -93,12 +96,12 @@ function initProfiles(current){
  const breadthPrevious=saved.breadth?.indices||[];
  const breadthDefaults=[{name:'NIFTY Total Market',key:'NSE_INDEX|NIFTY TOTAL MKT',ref:13590.10},{name:'NIFTY Capital Market',key:'NSE_INDEX|Nifty Capital Mkt',ref:6254},{name:'NIFTY Midcap 150',key:'NSE_INDEX|NIFTY MIDCAP 150',ref:22295.55}];
  const breadthIndices=breadthDefaults.map(d=>{const match=breadthPrevious.find(x=>x.key===d.key)||oldIndices.find(x=>x.key===d.key);return match?{...d,ref:Number(match.ref)||d.ref}:d});
- const oneYearPrevious=(saved.oneYear?.indices||[]).filter(x=>x.key!=='NSE_INDEX|Nifty Fin Service'&&String(x.name).toUpperCase()!=='FINNIFTY');const oneYearDefaults=[{name:'NIFTY 50',key:'NSE_INDEX|Nifty 50',ref:25465.20},{name:'BANKNIFTY',key:'NSE_INDEX|Nifty Bank',ref:62739.00},{name:'FINNIFTY',key:'NSE_INDEX|Nifty Fin Service',ref:28250.80},{name:'NIFTY Total Market',key:'NSE_INDEX|NIFTY TOTAL MKT',ref:13590.10}];const oneYearIndices=oneYearDefaults.map(d=>{const match=oneYearPrevious.find(x=>x.key===d.key)||fiveIndices.find(x=>x.key===d.key);return match?{...d,ref:Number(match.ref)||d.ref}:d});profiles={old:{base:25000,indices:oldIndices},four:{base:25000,indices:fourIndices},five:{base:25000,indices:fiveIndices},two:{base:15000,indices:twoDefaults},breadth:{base:15000,indices:breadthIndices},oneYear:{base:25000,indices:oneYearIndices}};
+ const oneYearPrevious=(saved.oneYear?.indices||[]).filter(x=>x.key!=='NSE_INDEX|Nifty Fin Service'&&String(x.name).toUpperCase()!=='FINNIFTY');const oneYearDefaults=[{name:'NIFTY 50',key:'NSE_INDEX|Nifty 50',ref:25465.20},{name:'BANKNIFTY',key:'NSE_INDEX|Nifty Bank',ref:62739.00},{name:'FINNIFTY',key:'NSE_INDEX|Nifty Fin Service',ref:28250.80},{name:'NIFTY Total Market',key:'NSE_INDEX|NIFTY TOTAL MKT',ref:13590.10}];const oneYearIndices=oneYearDefaults.map(d=>{const match=oneYearPrevious.find(x=>x.key===d.key)||fiveIndices.find(x=>x.key===d.key);return match?{...d,ref:Number(match.ref)||d.ref}:d});profiles={old:{base:10000,indices:oldIndices},four:{base:25000,indices:fourIndices},five:{base:25000,indices:fiveIndices},two:{base:15000,indices:twoDefaults},breadth:{base:15000,indices:breadthIndices},oneYear:{base:25000,indices:oneYearIndices}};
  storeProfiles();
 }
 function setProfileSelect(){ $('profileSelect').value=cfg.activeProfile||'old';historicalDaily=cfg.activeProfile==='oneYear';$('dailyChart').classList.toggle('active',historicalDaily); }
 async function settings(){try{cfg=(await api('/api/settings')).settings;initProfiles(cfg);let active=localStorage.getItem('combined4_active_profile')||'old';if(!profiles[active])active='old';cfg.activeProfile=active;let p=profiles[active]||profiles.old;let applied=await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({base:p.base,indices:p.indices})});cfg=applied.settings;cfg.activeProfile=active;draw(cfg.indices);setProfileSelect();}catch(e){draw(defaults.map(([name,key,ref])=>({name,key,ref})));msg(e.message)}}
-async function save(){try{let d=await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...cfg,indices:values()})});cfg=d.settings;let active=$('profileSelect').value;profiles[active]={base:cfg.base||25000,indices:cfg.indices};storeProfiles();localStorage.setItem('combined4_active_profile',active);cfg.activeProfile=active;msg((active==='two'?'NIFTY Capital + NIFTY Total Market · Base 15,000':active==='breadth'?'NIFTY Total + Capital + Midcap 150 · Base 15,000':active==='four'?'NIFTY 50 + BANKNIFTY + FINNIFTY + NEXT 50 · Base 25,000':active==='five'?'NIFTY 50 + BANKNIFTY + FINNIFTY + NEXT 50 + Total Market · Base 25,000':'SS6535 + NIFTY Total + NIFTY Capital · Base 25,000')+' settings saved.')}catch(e){msg(e.message)}}
+async function save(){try{let d=await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...cfg,indices:values()})});cfg=d.settings;let active=$('profileSelect').value;profiles[active]={base:cfg.base||25000,indices:cfg.indices};storeProfiles();localStorage.setItem('combined4_active_profile',active);cfg.activeProfile=active;msg((active==='two'?'NIFTY Capital + NIFTY Total Market · Base 15,000':active==='breadth'?'NIFTY Total + Capital + Midcap 150 · Base 15,000':active==='four'?'NIFTY 50 + BANKNIFTY + FINNIFTY + NEXT 50 · Base 25,000':active==='five'?'NIFTY 50 + BANKNIFTY + FINNIFTY + NEXT 50 + Total Market · Base 25,000':'SS6535 + NIFTY Total + NIFTY Capital · Base 10,000')+' settings saved.')}catch(e){msg(e.message)}}
 async function switchProfile(){try{const id=$('profileSelect').value;let p=profiles[id];if(!p||!Array.isArray(p.indices)||!p.indices.length){initProfiles(cfg);p=profiles[id]}if(!p||!Array.isArray(p.indices)||!p.indices.length)throw Error('Profile data missing. Reload the page and try again.');msg('Switching to '+id+' profile…');const d=await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({base:p.base,indices:p.indices})});cfg=d.settings;cfg.activeProfile=id;localStorage.setItem('combined4_active_profile',id);draw(cfg.indices);historicalDaily=id==='oneYear';$('dailyChart').classList.toggle('active',historicalDaily);$('profileStatus').textContent='Active profile: '+(id==='oneYear'?'Combined 5 Index · 1 Year Historical · Base 25,000':id==='two'?'NIFTY Capital + NIFTY Total Market · Base 15,000':id==='breadth'?'NIFTY Total + Capital + Midcap 150 · Base 15,000':id==='four'?'NIFTY 50 + BANKNIFTY + FINNIFTY + NEXT 50 · Base 25,000':id==='five'?'NIFTY 50 + BANKNIFTY + FINNIFTY + NEXT 50 + Total Market · Base 25,000':'SS6535 + NIFTY Total + NIFTY Capital · Base 25,000');await refresh();if(id==='oneYear'){if(liveSource){liveSource.close();liveSource=null;}}else startLiveStream()}catch(e){msg('Profile switch error: '+e.message)}}
 
 // ---------------------------------------------------------------- AI Agent: both saved profiles, 6-minute signals only
@@ -106,6 +109,11 @@ let agentTimer=null, agentBusy=false, agentLastDecision="NO_TRADE";
 function agentProfilePair(){
  if(!profiles.old||!profiles.five)throw Error("Chart A / Chart B profile settings not available. Reload the app.");
  return [profiles.old,profiles.five];
+}
+function agentLinePair(){
+ const read=id=>{let rows=[];try{rows=JSON.parse(localStorage.getItem('combined_trading_levels_v1_'+id)||'[]')||[]}catch(e){}
+ return rows.map(x=>({type:(x.type==='SL'||x.type==='TP')?'RISK':x.type,price:Number(x.price)})).filter(x=>(x.type==='ENTRY'||x.type==='RISK')&&x.price>0);};
+ return [read('old'),read('five')];
 }
 function agentRender(d){
  const x=d.decision||{};
@@ -119,7 +127,7 @@ function agentRender(d){
 async function agentAnalyse(){
  if(agentBusy)return;agentBusy=true;
  try{
-  const d=await api('/api/agent/analyse',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({profiles:agentProfilePair()})});
+  const d=await api('/api/agent/analyse',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({profiles:agentProfilePair(),lines:agentLinePair()})});
   agentRender(d);$('agentStatus').textContent="છેલ્લું વિશ્લેષણ: "+d.updated+" · "+(agentTimer?"Automatic monitoring ચાલુ":"Manual analysis");
  }catch(e){$('agentStatus').textContent="Agent error: "+e.message}
  finally{agentBusy=false}
@@ -127,8 +135,8 @@ async function agentAnalyse(){
 $('agentManual').onclick=agentAnalyse;
 $('agentAuto').onclick=()=>{
  if(agentTimer){clearInterval(agentTimer);agentTimer=null;$('agentAuto').textContent="Start Automatic Monitoring";$('agentStatus').textContent="Automatic monitoring બંધ.";return;}
- agentAnalyse();agentTimer=setInterval(agentAnalyse,60000);
- $('agentAuto').textContent="Stop Automatic Monitoring";$('agentStatus').textContent="Automatic monitoring ચાલુ · દર 60 સેકન્ડે બંને ચાર્ટ તપાસશે · App ખુલ્લી હોવી જરૂરી.";
+ agentAnalyse();agentTimer=setInterval(agentAnalyse,15000);
+ $('agentAuto').textContent="Stop Automatic Monitoring";$('agentStatus').textContent="Automatic monitoring ચાલુ · દર 15 સેકન્ડે બંને ચાર્ટ તપાસશે · App ખુલ્લી હોવી જરૂરી.";
 };
 
 $('refresh').onclick=refresh;$('profileSelect').onchange=()=>{const id=$('profileSelect').value;const p=profiles[id];if(p&&Array.isArray(p.indices))draw(p.indices);$('profileStatus').textContent='પસંદ કરેલી profileના fields દેખાડ્યા છે. Key/Reference Close ચકાસી Save કરો, પછી Switch chart દબાવો.'};
@@ -217,7 +225,7 @@ paperLoadState();
 $('saveToken').onclick=async()=>{try{await api('/api/token',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:$('token').value.trim()})});$('token').value='';msg('Token connected in server memory.')}catch(e){msg(e.message)}};
 $('clearToken').onclick=()=>api('/api/token',{method:'DELETE'}).then(()=>msg('Token cleared')).catch(e=>msg(e.message));
 $('saveSettings').onclick=save;$('switchProfile').onclick=switchProfile;
-$('addHorizontalLine').onclick=()=>{const price=Number($('linePrice').value),type=$('lineType').value;if(!Number.isFinite(price)||price<=0){msg('Valid price level દાખલ કરો.');return}const line=series.createPriceLine({price,color:LINE_COLORS[type],lineWidth:2,lineStyle:0,axisLabelVisible:true,title:type==='ENTRY'?'ENTRY':type==='SL'?'STOP-LOSS':'TAKE PROFIT'});horizontalLines.push({type,price,line});persistLines();$('linePrice').value='';renderLines();msg(type+' line saved for '+activeLineProfile()+' profile.');};
+$('addHorizontalLine').onclick=()=>{const price=Number($('linePrice').value),type=$('lineType').value;if(!Number.isFinite(price)||price<=0){msg('Valid price level દાખલ કરો.');return}const line=series.createPriceLine({price,color:LINE_COLORS[type],lineWidth:2,lineStyle:0,axisLabelVisible:true,title:type==='ENTRY'?'ENTRY':'RISK LEVEL'});horizontalLines.push({type,price,line});persistLines();$('linePrice').value='';renderLines();msg((type==='ENTRY'?'ENTRY':'BLUE RISK')+' line saved for '+activeLineProfile()+' profile.');};
 $('findKeys').onclick=async()=>{let names=values().map(x=>x.name),out='';for(let i=0;i<names.length;i++){try{let d=await api('/api/search?q='+encodeURIComponent(names[i]));out+='<div class="signal"><b>'+names[i]+'</b><br>'+(d.results||[]).map(x=>'<button onclick="choose('+i+',\''+x.key+'\')">'+x.name+' · '+x.key+'</button>').join(' ')+'</div>'}catch(e){out+='<div class="signal">'+names[i]+': '+e.message+'</div>'}}$('searchResults').innerHTML=out};
 window.choose=(i,k)=>{let e=$('indices').querySelector('input[data-i="'+i+'"][data-k="key"]');if(e)e.value=k};
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;$('install').hidden=false});$('install').onclick=()=>installPrompt?.prompt();
