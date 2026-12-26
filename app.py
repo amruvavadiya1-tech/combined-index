@@ -2,7 +2,7 @@
 Combined 4 Index - Upstox dashboard (Flask).
 Sample mode (token vagar) + Live mode (Upstox API). Private-use analysis tool, order execution nathi.
 """
-import os, json, hmac, time, secrets, threading, uuid
+import os, json, hmac, time, secrets, threading, uuid, sqlite3
 from urllib.parse import quote
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
@@ -20,8 +20,41 @@ app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
 APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
 SETTINGS_PATH = os.environ.get("SETTINGS_PATH", "settings.json")
 API = "https://api.upstox.com"
+DB_PATH = os.environ.get("LIVE_DB_PATH", "/var/data/combined_live.sqlite3")
 STATE = {"token": os.environ.get("UPSTOX_ACCESS_TOKEN", "").strip(), "cache": {}, "fails": {}, "live_prices": {}, "live": {"connected": False, "price": None, "change_pct": None, "ts": None, "error": "Starting stream", "received": [], "tick_count": 0}}
 STREAM_LOCK = threading.Lock()
+
+# Persistent one-minute combined candles. On Render, mount a persistent disk at /var/data.
+def db_connect():
+    folder = os.path.dirname(DB_PATH)
+    if folder:
+        os.makedirs(folder, exist_ok=True)
+    con = sqlite3.connect(DB_PATH, timeout=20)
+    con.execute("""CREATE TABLE IF NOT EXISTS live_1m (
+        minute INTEGER PRIMARY KEY, open REAL NOT NULL, high REAL NOT NULL,
+        low REAL NOT NULL, close REAL NOT NULL)""")
+    return con
+
+def save_live_minute(cfg):
+    keys = [x["key"] for x in cfg["indices"]]
+    if not keys or not all(k in STATE["live_prices"] for k in keys):
+        return
+    value = sum(STATE["live_prices"][x["key"]] / x["ref"] * cfg["base"] / len(keys)
+                for x in cfg["indices"])
+    minute = int(time.time() // 60 * 60)
+    con = db_connect()
+    try:
+        row = con.execute("SELECT open, high, low, close FROM live_1m WHERE minute=?", (minute,)).fetchone()
+        if row:
+            o, h, l, _ = row
+            con.execute("UPDATE live_1m SET high=?, low=?, close=? WHERE minute=?",
+                        (max(h, value), min(l, value), value, minute))
+        else:
+            con.execute("INSERT OR REPLACE INTO live_1m VALUES (?, ?, ?, ?, ?)",
+                        (minute, value, value, value, value))
+        con.commit()
+    finally:
+        con.close()
 STREAM_STOP = None
 STREAM_SOCKET = None
 LOCK = threading.Lock()
@@ -182,6 +215,7 @@ def _stream_worker(stop_event):
                     if all(x['key'] in STATE['live_prices'] for x in current['indices']):
                         combined = sum(STATE['live_prices'][x['key']] / x['ref'] * current['base'] / len(current['indices']) for x in current['indices'])
                         STATE['live'].update({'connected': True, 'price': round(combined, 2), 'change_pct': round((combined / current['base'] - 1) * 100, 2), 'ts': time.time(), 'error': '', 'received': list(STATE['live_prices'].keys())})
+                        save_live_minute(current)
                 except websocket.WebSocketTimeoutException: continue
             try: ws.close()
             except Exception: pass
@@ -408,6 +442,78 @@ def stream_events():
                 last = payload
             time.sleep(0.5)
     return Response(events(), mimetype="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+@app.get("/api/daily-history")
+def daily_history():
+    if not STATE["token"]:
+        return jsonify(ok=False, error="Pehla Upstox token connect karo."), 401
+    cfg = load_cfg()
+    if len(cfg["indices"]) not in (2, 3, 4, 5) or any(not x.get("key") for x in cfg["indices"]):
+        return jsonify(ok=False, error="Badha index na instrument keys set karo."), 400
+    today = pd.Timestamp.now(tz="Asia/Kolkata").normalize()
+    to_date = today.strftime("%Y-%m-%d")
+    from_date = (today - pd.DateOffset(days=370)).strftime("%Y-%m-%d")
+    try:
+        def fetch_daily(item):
+            key = quote(item["key"], safe="")
+            r = _get(f"{API}/v3/historical-candle/{key}/days/1/{to_date}/{from_date}")
+            if not r.ok:
+                raise DataError(f"{item['name']}: Upstox HTTP {r.status_code} {r.text[:120]}")
+            rows = r.json().get("data", {}).get("candles", [])
+            df = _parse(rows)
+            if df.empty:
+                raise DataError(f"{item['name']}: daily history not returned")
+            return df / item["ref"] * cfg["base"]
+        with ThreadPoolExecutor(max_workers=len(cfg["indices"])) as ex:
+            frames = list(ex.map(fetch_daily, cfg["indices"]))
+        common = frames[0].index
+        for frame in frames[1:]:
+            common = common.intersection(frame.index)
+        if common.empty:
+            raise DataError("Indices ma common daily dates nathi.")
+        combined = sum((frame.loc[common] / len(frames) for frame in frames))
+        candles = [{"t": int(pd.Timestamp(t, tz="Asia/Kolkata").timestamp()),
+                    "o": round(float(row.open), 2), "h": round(float(row.high), 2),
+                    "l": round(float(row.low), 2), "c": round(float(row.close), 2)}
+                   for t, row in combined.iterrows()]
+        return jsonify(ok=True, mode="HISTORICAL DAILY", candles=candles,
+                       base=cfg["base"], count=len(candles), from_date=from_date,
+                       to_date=to_date, timeframe="1D")
+    except TokenError as e:
+        return jsonify(ok=False, error=str(e)), 401
+    except (DataError, requests.RequestException) as e:
+        return jsonify(ok=False, error=str(e)), 502
+
+@app.get("/api/saved-live")
+def saved_live():
+    timeframe = request.args.get("timeframe", "25")
+    if timeframe not in {"1", "5", "6", "15", "25", "60", "120", "240"}:
+        timeframe = "25"
+    try:
+        con = db_connect()
+        try:
+            rows = con.execute("SELECT minute, open, high, low, close FROM live_1m ORDER BY minute").fetchall()
+        finally:
+            con.close()
+        if not rows:
+            return jsonify(ok=True, mode="SAVED LIVE", candles=[], count=0,
+                           message="Live stream data collect thaya pachhi ahi dekhase.")
+        df = pd.DataFrame(rows, columns=["minute", "open", "high", "low", "close"])
+        df["time"] = pd.to_datetime(df["minute"], unit="s", utc=True).dt.tz_convert("Asia/Kolkata").dt.tz_localize(None)
+        df = df.set_index("time").drop(columns=["minute"])
+        minutes = int(timeframe)
+        if minutes == 1:
+            bars = df
+        else:
+            bars = resample(df, minutes)
+        candles = [{"t": int(pd.Timestamp(t, tz="Asia/Kolkata").timestamp()),
+                    "o": round(float(row.open), 2), "h": round(float(row.high), 2),
+                    "l": round(float(row.low), 2), "c": round(float(row.close), 2)}
+                   for t, row in bars.iterrows()]
+        return jsonify(ok=True, mode="SAVED LIVE", candles=candles,
+                       count=len(candles), timeframe=timeframe)
+    except Exception as e:
+        return jsonify(ok=False, error=f"Saved data read error: {str(e)[:160]}"), 500
 
 @app.get("/api/data")
 def data():
