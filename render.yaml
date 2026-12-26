@@ -1,9 +1,13 @@
 services:
   - type: web
-    name: combined-index-pwa
+    name: combined-5-index-one-year
     runtime: python
     buildCommand: pip install -r requirements.txt
     startCommand: gunicorn app:app --workers 1 --threads 4 --timeout 60 --bind 0.0.0.0:$PORT
+    disk:
+      name: combined-5-index-live-data
+      mountPath: /var/data
+      sizeGB: 1
     envVars:
       - key: APP_PASSWORD
         sync: false
