@@ -326,6 +326,45 @@ def search():
     return jsonify(ok=True, results=res)
 
 
+# ---------------------------------------------------------------- Two-profile 6-minute AI strategy analysis (signals only; no order placement)
+AGENT_CACHE = {"key": None, "at": 0, "value": None}
+
+@app.post("/api/agent/analyse")
+def agent_analyse():
+    if not STATE["token"]:
+        return jsonify(ok=False, error="AI Agent માટે Upstox token જોડો."), 401
+    payload = request.get_json(silent=True) or {}
+    profiles = payload.get("profiles")
+    if not isinstance(profiles, list) or len(profiles) != 2:
+        return jsonify(ok=False, error="બંને Combined Chart profiles મોકલો."), 400
+    try:
+        clean_profiles = [clean_cfg(x) for x in profiles]
+        cache_key = json.dumps(clean_profiles, sort_keys=True)
+        if AGENT_CACHE["key"] == cache_key and time.time() - AGENT_CACHE["at"] < 45:
+            return jsonify(AGENT_CACHE["value"])
+        from agent_engine import analyse_chart, combine_two_chart_signals
+        results = []
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = []
+            for i, cfg in enumerate(clean_profiles):
+                futures.append(pool.submit(live_frames, cfg))
+            for i, (cfg, future) in enumerate(zip(clean_profiles, futures)):
+                one_minute = combine(future.result(), cfg)
+                six_minute = resample(one_minute, 6)
+                candles = [{"t": int(pd.Timestamp(t).timestamp()), "o": float(x.open),
+                            "h": float(x.high), "l": float(x.low), "c": float(x.close)}
+                           for t, x in six_minute.iterrows()]
+                results.append(analyse_chart("Combined Chart " + ("A" if i == 0 else "B"), candles))
+        decision = combine_two_chart_signals(results)
+        response = {"ok": True, "decision": decision, "updated": pd.Timestamp.now(tz="Asia/Kolkata").strftime("%H:%M:%S")}
+        AGENT_CACHE.update({"key": cache_key, "at": time.time(), "value": response})
+        return jsonify(response)
+    except (TokenError, DataError, ValueError) as e:
+        return jsonify(ok=False, error=str(e)), 400
+    except Exception as e:
+        return jsonify(ok=False, error=f"AI Agent analysis error: {str(e)[:180]}"), 500
+
+
 # ---------------------------------------------------------------- Options paper-trading market data (read-only; no order placement)
 PAPER_UNDERLYINGS = {
     "BANKNIFTY": {"name": "BANKNIFTY", "key": "NSE_INDEX|Nifty Bank"},
