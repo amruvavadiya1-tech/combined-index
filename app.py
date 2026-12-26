@@ -245,27 +245,6 @@ def sr_levels(c4, price, cfg):
     res = sorted([x for x in allv if x > price])[:3]
     return sup, res
 
-def make_signals(c25, sup, res, tol):
-    out, lv = [], [(x, "S") for x in sup] + [(x, "R") for x in res]
-    cl, op, hi, lo = c25["close"].values, c25["open"].values, c25["high"].values, c25["low"].values
-    for i in range(1, len(c25)):
-        for L, kind in lv:
-            sig = None
-            if cl[i - 1] < L <= cl[i]: sig = ("BUY", "Breakout")
-            elif cl[i - 1] > L >= cl[i]: sig = ("SELL", "Breakdown")
-            elif kind == "S" and abs(lo[i] - L) / L <= tol and cl[i] > op[i] and cl[i] > L: sig = ("BUY", "Support bounce")
-            elif kind == "R" and abs(hi[i] - L) / L <= tol and cl[i] < op[i] and cl[i] < L: sig = ("SELL", "Resistance rejection")
-            if sig:
-                out.append({"t": int(c25.index[i].timestamp()), "side": sig[0], "type": sig[1],
-                            "level": L, "price": round(float(cl[i]), 2)})
-    seen, uniq, lastbar = set(), [], {}
-    pos = {int(t.timestamp()): i for i, t in enumerate(c25.index)}
-    for s in out:  # ek candle par ek signal, ane same level/side par 6 candle cooldown
-        k, i = (s["level"], s["side"]), pos[s["t"]]
-        if s["t"] in seen or (k in lastbar and i - lastbar[k] < 6): continue
-        seen.add(s["t"]); lastbar[k] = i; uniq.append(s)
-    return uniq
-
 def build(frames, cfg, mode, timeframe=25):
     c5 = combine(frames, cfg)
     if len(c5) < 30: raise DataError("Pooru data nathi (30 thi ochha candle)")
@@ -275,13 +254,12 @@ def build(frames, cfg, mode, timeframe=25):
     prev = float(c5[c5.index.normalize() == days[-2]]["close"].iloc[-1]) if len(days) > 1 else None
     sup, res = sr_levels(c4, last, cfg)
     man = cfg["manual"]
-    sigs = make_signals(c25, sorted(set(sup + man["support"])), sorted(set(res + man["resistance"])), cfg["tol"])
     cs = [{"t": int(t.timestamp()), "o": round(r.open, 2), "h": round(r.high, 2), "l": round(r.low, 2), "c": round(r.close, 2)}
           for t, r in c25.iterrows()]
     return {"ok": True, "mode": mode, "candles": cs, "last": round(last, 2), "prev_close": round(prev, 2) if prev else None,
             "change_pct": round((last / prev - 1) * 100, 2) if prev else None,
             "levels": {"support": sup, "resistance": res, "manual_support": man["support"], "manual_resistance": man["resistance"]},
-            "signals": sigs[-30:], "last_bar": cs[-1]["t"], "updated": pd.Timestamp.now(tz="Asia/Kolkata").strftime("%H:%M:%S"),
+            "last_bar": cs[-1]["t"], "updated": pd.Timestamp.now(tz="Asia/Kolkata").strftime("%H:%M:%S"),
             "base": cfg["base"], "timeframe": timeframe}
 
 # ---------------------------------------------------------------- routes
