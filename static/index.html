@@ -9,6 +9,14 @@
 <div class="panel"><b>Combined Chart Profiles</b><p class="muted">ત્રણ અલગ Combined Chart Profiles વચ્ચે એક ક્લિકથી બદલો.</p><div class="row"><select id="profileSelect"><option value="old">SS6535 + NIFTY Total + NIFTY Capital · Base 25,000</option><option value="four">NIFTY 50 + BANKNIFTY + FINNIFTY + NIFTY NEXT 50 · Base 25,000</option><option value="five">NIFTY 50 + BANKNIFTY + FINNIFTY + NEXT 50 + Total Market · Base 25,000</option><option value="two">NIFTY Capital + NIFTY Total Market · Base 15,000</option><option value="breadth">NIFTY Total + Capital + Midcap 150 · Base 15,000</option><option value="oneYear">Combined 4 Index · 1 Year Historical · Base 25,000</option></select><button id="switchProfile" type="button">Switch chart</button></div><p class="muted" id="profileStatus">Profile settings તમારા આ browserમાં સાચવાશે.</p></div>
 <div class="panel"><b>Index Setup</b><p class="muted">પસંદ કરેલી profileના instrument key અને Reference Close (ગઈકાલનો બંધ ભાવ) સેટ કરો.</p><div id="indices"></div><div class="row"><button id="saveSettings">Save index settings</button><button id="findKeys">Find instrument keys</button></div><div id="searchResults"></div></div>
 
+<div class="panel" id="agentPanel">
+ <b>AI AGENT · TWO COMBINED CHARTS</b>
+ <p class="muted">6-minute scalping analysis · Chart A: SS6535 + NIFTY Total + NIFTY Capital · Chart B: NIFTY 50 + BANKNIFTY + FINNIFTY + NIFTY NEXT 50 + NIFTY Total. Signals only; no real orders.</p>
+ <div class="row"><button id="agentManual" type="button">Manual Analysis</button><button id="agentAuto" type="button">Start Automatic Monitoring</button></div>
+ <p class="muted" id="agentStatus">Agent બંધ છે. Manual Analysis દબાવીને તપાસો અથવા Automatic Monitoring શરૂ કરો.</p>
+ <div id="agentDecision" class="signal">હજુ કોઈ વિશ્લેષણ થયું નથી.</div>
+ <div id="agentCharts"></div>
+</div>
 <div class="panel" id="paperPanel">
  <b>INDEX OPTIONS · PAPER TRADING</b>
  <p class="muted">Virtual capital ₹1,00,000 · CE / PE Buy · 1 lot per trade · કોઈ real order નહીં.</p>
@@ -78,6 +86,37 @@ function setProfileSelect(){ $('profileSelect').value=cfg.activeProfile||'old';h
 async function settings(){try{cfg=(await api('/api/settings')).settings;initProfiles(cfg);let active=localStorage.getItem('combined4_active_profile')||'old';if(!profiles[active])active='old';cfg.activeProfile=active;let p=profiles[active]||profiles.old;let applied=await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({base:p.base,indices:p.indices})});cfg=applied.settings;cfg.activeProfile=active;draw(cfg.indices);setProfileSelect();}catch(e){draw(defaults.map(([name,key,ref])=>({name,key,ref})));msg(e.message)}}
 async function save(){try{let d=await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...cfg,indices:values()})});cfg=d.settings;let active=$('profileSelect').value;profiles[active]={base:cfg.base||25000,indices:cfg.indices};storeProfiles();localStorage.setItem('combined4_active_profile',active);cfg.activeProfile=active;msg((active==='two'?'NIFTY Capital + NIFTY Total Market · Base 15,000':active==='breadth'?'NIFTY Total + Capital + Midcap 150 · Base 15,000':active==='four'?'NIFTY 50 + BANKNIFTY + FINNIFTY + NEXT 50 · Base 25,000':active==='five'?'NIFTY 50 + BANKNIFTY + FINNIFTY + NEXT 50 + Total Market · Base 25,000':'SS6535 + NIFTY Total + NIFTY Capital · Base 25,000')+' settings saved.')}catch(e){msg(e.message)}}
 async function switchProfile(){try{const id=$('profileSelect').value;let p=profiles[id];if(!p||!Array.isArray(p.indices)||!p.indices.length){initProfiles(cfg);p=profiles[id]}if(!p||!Array.isArray(p.indices)||!p.indices.length)throw Error('Profile data missing. Reload the page and try again.');msg('Switching to '+id+' profile…');const d=await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({base:p.base,indices:p.indices})});cfg=d.settings;cfg.activeProfile=id;localStorage.setItem('combined4_active_profile',id);draw(cfg.indices);historicalDaily=id==='oneYear';$('dailyChart').classList.toggle('active',historicalDaily);$('profileStatus').textContent='Active profile: '+(id==='oneYear'?'Combined 5 Index · 1 Year Historical · Base 25,000':id==='two'?'NIFTY Capital + NIFTY Total Market · Base 15,000':id==='breadth'?'NIFTY Total + Capital + Midcap 150 · Base 15,000':id==='four'?'NIFTY 50 + BANKNIFTY + FINNIFTY + NEXT 50 · Base 25,000':id==='five'?'NIFTY 50 + BANKNIFTY + FINNIFTY + NEXT 50 + Total Market · Base 25,000':'SS6535 + NIFTY Total + NIFTY Capital · Base 25,000');await refresh();if(id==='oneYear'){if(liveSource){liveSource.close();liveSource=null;}}else startLiveStream()}catch(e){msg('Profile switch error: '+e.message)}}
+
+// ---------------------------------------------------------------- AI Agent: both saved profiles, 6-minute signals only
+let agentTimer=null, agentBusy=false, agentLastDecision="NO_TRADE";
+function agentProfilePair(){
+ if(!profiles.old||!profiles.five)throw Error("Chart A / Chart B profile settings not available. Reload the app.");
+ return [profiles.old,profiles.five];
+}
+function agentRender(d){
+ const x=d.decision||{};
+ const label=x.decision||"NO_TRADE";
+ $('agentDecision').textContent=label+" · "+(x.reason||"");
+ $('agentDecision').style.borderLeft="5px solid "+(label==="BUY"?"#16865d":label==="SELL"?"#d04444":"#98a2b3");
+ $('agentCharts').innerHTML=(x.charts||[]).map(z=>'<div class="signal"><b>'+z.chart+'</b> · Trend: '+(z.trend||z.status||"—")+' · Signal: '+(z.signal||"NO_TRADE")+'<br>'+ (z.setup||z.message||"")+'<br>Price: '+(z.price??"—")+' · Support: '+(z.support??"—")+' · Resistance: '+(z.resistance??"—")+'<br>SL: '+(z.stop_loss??"—")+' · Next target: '+(z.take_profit??"—")+'</div>').join("");
+ if(label!=="NO_TRADE"&&label!==agentLastDecision){$('agentStatus').textContent="નવો "+label+" signal · "+(d.updated||"");}
+ agentLastDecision=label;
+}
+async function agentAnalyse(){
+ if(agentBusy)return;agentBusy=true;
+ try{
+  const d=await api('/api/agent/analyse',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({profiles:agentProfilePair()})});
+  agentRender(d);$('agentStatus').textContent="છેલ્લું વિશ્લેષણ: "+d.updated+" · "+(agentTimer?"Automatic monitoring ચાલુ":"Manual analysis");
+ }catch(e){$('agentStatus').textContent="Agent error: "+e.message}
+ finally{agentBusy=false}
+}
+$('agentManual').onclick=agentAnalyse;
+$('agentAuto').onclick=()=>{
+ if(agentTimer){clearInterval(agentTimer);agentTimer=null;$('agentAuto').textContent="Start Automatic Monitoring";$('agentStatus').textContent="Automatic monitoring બંધ.";return;}
+ agentAnalyse();agentTimer=setInterval(agentAnalyse,60000);
+ $('agentAuto').textContent="Stop Automatic Monitoring";$('agentStatus').textContent="Automatic monitoring ચાલુ · દર 60 સેકન્ડે બંને ચાર્ટ તપાસશે · App ખુલ્લી હોવી જરૂરી.";
+};
+
 $('refresh').onclick=refresh;$('profileSelect').onchange=()=>{const id=$('profileSelect').value;const p=profiles[id];if(p&&Array.isArray(p.indices))draw(p.indices);$('profileStatus').textContent='પસંદ કરેલી profileના fields દેખાડ્યા છે. Key/Reference Close ચકાસી Save કરો, પછી Switch chart દબાવો.'};
 $('dailyChart').onclick=()=>{historicalDaily=true;$('dailyChart').classList.add('active');$('timeframes').querySelectorAll('button[data-tf]').forEach(x=>x.classList.remove('active'));refresh()};$('timeframes').querySelectorAll('button[data-tf]').forEach(b=>b.onclick=()=>{historicalDaily=false;$('dailyChart').classList.remove('active');timeframe=Number(b.dataset.tf);$('timeframes').querySelectorAll('button').forEach(x=>x.classList.toggle('active',x===b));refresh()});
 $('fullscreen').onclick=async()=>{try{if(!document.fullscreenElement){await $('chartPanel').requestFullscreen();$('fullscreen').textContent='Exit full screen'}else{await document.exitFullscreen();$('fullscreen').textContent='Full screen'}setTimeout(()=>chart?.applyOptions({width:$('chart').clientWidth,height:$('chart').clientHeight}),150)}catch(e){msg('Full screen તમારા browserમાં ઉપલબ્ધ નથી.')}};
