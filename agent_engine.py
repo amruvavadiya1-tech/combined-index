@@ -18,7 +18,7 @@ def analyse_chart(name: str, candles: list[dict[str, Any]], lines: list[dict[str
         return {"chart": name, "status": "LEVELS_REQUIRED", "signal": "NO_TRADE",
                 "message": "Draw exactly one Black Entry line and two Blue risk lines."}
 
-    prev, retest, cur = candles[-3], candles[-2], candles[-1]
+    before, prev, retest, cur = candles[-4], candles[-3], candles[-2], candles[-1]
     price = float(cur["c"])
     lower_blue, upper_blue = blue
     if not (lower_blue < entry < upper_blue):
@@ -38,11 +38,11 @@ def analyse_chart(name: str, candles: list[dict[str, Any]], lines: list[dict[str
     # Breakout/retest: breakout candle closes beyond the black line; next candle
     # retests the line and closes on the breakout side; current candle breaks the
     # retest candle extreme. Current candle need not close.
-    breakout = float(prev["c"]) <= entry and float(retest["c"]) > entry
+    breakout = float(before["c"]) <= entry and float(prev["c"]) > entry
     breakout_retest = breakout and float(retest["l"]) <= entry + tol and float(retest["c"]) > entry
     breakout_trigger = breakout_retest and float(cur["h"]) > float(retest["h"])
 
-    breakdown = float(prev["c"]) >= entry and float(retest["c"]) < entry
+    breakdown = float(before["c"]) >= entry and float(prev["c"]) < entry
     breakdown_retest = breakdown and float(retest["h"]) >= entry - tol and float(retest["c"]) < entry
     breakdown_trigger = breakdown_retest and float(cur["l"]) < float(retest["l"])
 
