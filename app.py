@@ -2,14 +2,12 @@
 Combined 4 Index - Upstox dashboard (Flask).
 Sample mode (token vagar) + Live mode (Upstox API). Private-use analysis tool, order execution nathi.
 """
-import os, json, hmac, time, secrets, threading, uuid, sqlite3
+import os, json, hmac, time, secrets
 from urllib.parse import quote
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import pandas as pd
 import requests
-import websocket
-from MarketDataFeedV3_pb2 import FeedResponse
 from flask import Flask, request, jsonify, session, send_from_directory, Response
 
 app = Flask(__name__, static_folder="static", static_url_path="/static")
@@ -20,44 +18,7 @@ app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
 APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
 SETTINGS_PATH = os.environ.get("SETTINGS_PATH", "settings.json")
 API = "https://api.upstox.com"
-DB_PATH = os.environ.get("LIVE_DB_PATH", "/var/data/combined_live.sqlite3")
 STATE = {"token": os.environ.get("UPSTOX_ACCESS_TOKEN", "").strip(), "cache": {}, "fails": {}, "live_prices": {}, "live": {"connected": False, "price": None, "change_pct": None, "ts": None, "error": "Starting stream", "received": [], "tick_count": 0}}
-STREAM_LOCK = threading.Lock()
-
-# Persistent one-minute combined candles. On Render, mount a persistent disk at /var/data.
-def db_connect():
-    folder = os.path.dirname(DB_PATH)
-    if folder:
-        os.makedirs(folder, exist_ok=True)
-    con = sqlite3.connect(DB_PATH, timeout=20)
-    con.execute("""CREATE TABLE IF NOT EXISTS live_1m (
-        minute INTEGER PRIMARY KEY, open REAL NOT NULL, high REAL NOT NULL,
-        low REAL NOT NULL, close REAL NOT NULL)""")
-    return con
-
-def save_live_minute(cfg):
-    keys = [x["key"] for x in cfg["indices"]]
-    if not keys or not all(k in STATE["live_prices"] for k in keys):
-        return
-    value = sum(STATE["live_prices"][x["key"]] / x["ref"] * cfg["base"] / len(keys)
-                for x in cfg["indices"])
-    minute = int(time.time() // 60 * 60)
-    con = db_connect()
-    try:
-        row = con.execute("SELECT open, high, low, close FROM live_1m WHERE minute=?", (minute,)).fetchone()
-        if row:
-            o, h, l, _ = row
-            con.execute("UPDATE live_1m SET high=?, low=?, close=? WHERE minute=?",
-                        (max(h, value), min(l, value), value, minute))
-        else:
-            con.execute("INSERT OR REPLACE INTO live_1m VALUES (?, ?, ?, ?, ?)",
-                        (minute, value, value, value, value))
-        con.commit()
-    finally:
-        con.close()
-STREAM_STOP = None
-STREAM_SOCKET = None
-LOCK = threading.Lock()
 
 DEFAULT_CFG = {
     "base": 25000, "lookback_days": 30, "tol": 0.0015, "cluster": 0.0015,
@@ -159,90 +120,6 @@ def live_frames(cfg):
     with ThreadPoolExecutor(4) as ex:
         return list(ex.map(lambda i: fetch_1m(i["key"], cfg["lookback_days"]), cfg["indices"]))
 
-# ---------------------------------------------------------------- Upstox V3 real-time stream
-def _extract_ltpc(feed):
-    try:
-        if feed.HasField('ltpc'): return feed.ltpc
-        if feed.HasField('fullFeed'):
-            ff = feed.fullFeed
-            if ff.HasField('indexFF') and ff.indexFF.HasField('ltpc'): return ff.indexFF.ltpc
-            if ff.HasField('marketFF') and ff.marketFF.HasField('ltpc'): return ff.marketFF.ltpc
-    except Exception: pass
-    return None
-
-def _stream_worker(stop_event):
-    global STREAM_SOCKET
-    while not stop_event.is_set():
-        token = STATE['token']; cfg = load_cfg()
-        keys = [x['key'] for x in cfg['indices'] if x.get('key')]
-        if not token or len(keys) != len(cfg['indices']) or len(keys) not in (3, 4, 5):
-            STATE['live'].update({'connected': False, 'error': 'Token or instrument keys missing'})
-            stop_event.wait(3); continue
-        try:
-            auth = requests.get(f'{API}/v3/feed/market-data-feed/authorize',
-                headers={'Accept': 'application/json', 'Authorization': f'Bearer {token}'},
-                timeout=15)
-            if auth.status_code == 401: raise TokenError('Upstox access token expired or revoked (HTTP 401)')
-            if auth.status_code != 200:
-                raise DataError(f'Upstox WebSocket authorization failed: HTTP {auth.status_code} - {auth.text[:180]}')
-            try:
-                auth_data = auth.json()
-                ws_url = auth_data.get('data', {}).get('authorized_redirect_uri')
-            except Exception:
-                ws_url = None
-            if not ws_url or not ws_url.startswith('wss://'):
-                raise DataError('Upstox authorization response did not contain a valid authorized_redirect_uri')
-            ws = websocket.create_connection(ws_url, timeout=10, enable_multithread=True,
-                                             suppress_origin=True)
-            STREAM_SOCKET = ws
-            sub = {'guid': uuid.uuid4().hex, 'method': 'sub', 'data': {'mode': 'ltpc', 'instrumentKeys': keys}}
-            ws.send(json.dumps(sub).encode('utf-8'), opcode=websocket.ABNF.OPCODE_BINARY)
-            STATE['live'].update({'connected': True, 'error': '', 'ts': time.time()})
-            while not stop_event.is_set():
-                try:
-                    raw = ws.recv()
-                    if not raw: continue
-                    packet = FeedResponse(); packet.ParseFromString(raw if isinstance(raw, bytes) else raw.encode())
-                    if packet.type == 2: continue
-                    for key, feed in packet.feeds.items():
-                        ltpc = _extract_ltpc(feed)
-                        if ltpc and ltpc.ltp > 0:
-                            STATE['live_prices'][key] = float(ltpc.ltp)
-                            STATE['live']['tick_count'] = STATE['live'].get('tick_count', 0) + 1
-                            STATE['live']['received'] = list(STATE['live_prices'].keys())
-                            STATE['live']['ts'] = time.time()
-                    current = load_cfg()
-                    if all(x['key'] in STATE['live_prices'] for x in current['indices']):
-                        combined = sum(STATE['live_prices'][x['key']] / x['ref'] * current['base'] / len(current['indices']) for x in current['indices'])
-                        STATE['live'].update({'connected': True, 'price': round(combined, 2), 'change_pct': round((combined / current['base'] - 1) * 100, 2), 'ts': time.time(), 'error': '', 'received': list(STATE['live_prices'].keys())})
-                        save_live_minute(current)
-                except websocket.WebSocketTimeoutException: continue
-            try: ws.close()
-            except Exception: pass
-        except TokenError as e:
-            STATE['live'].update({'connected': False, 'error': str(e)}); stop_event.wait(30)
-        except Exception as e:
-            STATE['live'].update({'connected': False, 'error': f'WebSocket reconnecting: {str(e)[:120]}'}); stop_event.wait(5)
-        finally:
-            try:
-                if STREAM_SOCKET: STREAM_SOCKET.close()
-            except Exception: pass
-            STREAM_SOCKET = None
-
-def restart_market_stream():
-    global STREAM_STOP
-    with STREAM_LOCK:
-        if STREAM_STOP: STREAM_STOP.set()
-        try:
-            if STREAM_SOCKET: STREAM_SOCKET.close()
-        except Exception: pass
-        STREAM_STOP = threading.Event()
-        threading.Thread(target=_stream_worker, args=(STREAM_STOP,), daemon=True, name='upstox-market-stream').start()
-
-def start_market_stream_if_ready():
-    if STATE['token'] and all(x.get('key') for x in load_cfg()['indices']):
-        restart_market_stream()
-
 # ---------------------------------------------------------------- maths
 def combine(frames, cfg):
     common = frames[0].index
@@ -328,8 +205,8 @@ def sw():
 
 @app.get("/api/status")
 def status():
-    return jsonify(auth_required=bool(APP_PASSWORD), authed=authed(), live_allowed=live_allowed(),
-                   token_connected=bool(STATE["token"]))
+    return jsonify(auth_required=bool(APP_PASSWORD), authed=authed(), live_allowed=False,
+                   token_connected=bool(STATE["token"]), data_mode="historical_api_only")
 
 @app.post("/api/login")
 def login():
@@ -351,12 +228,12 @@ def set_token():
     if not live_allowed(): return jsonify(ok=False, error="Live mode mate server par APP_PASSWORD set karo."), 403
     t = str((request.get_json(silent=True) or {}).get("token", "")).strip()
     if len(t) < 20: return jsonify(ok=False, error="Token khotu lage chhe"), 400
-    STATE["token"] = t; STATE["cache"].clear(); restart_market_stream()
+    STATE["token"] = t; STATE["cache"].clear()
     return jsonify(ok=True)
 
 @app.delete("/api/token")
 def clear_token():
-    STATE["token"] = os.environ.get("UPSTOX_ACCESS_TOKEN", "").strip(); STATE["cache"].clear(); restart_market_stream()
+    STATE["token"] = os.environ.get("UPSTOX_ACCESS_TOKEN", "").strip(); STATE["cache"].clear()
     return jsonify(ok=True, token_connected=bool(STATE["token"]))
 
 @app.route("/api/settings", methods=["GET", "POST"])
@@ -365,7 +242,7 @@ def settings():
         if not live_allowed(): return jsonify(ok=False, error="APP_PASSWORD set karo."), 403
         try: cfg = clean_cfg(request.get_json(silent=True) or {})
         except Exception as e: return jsonify(ok=False, error=f"Settings khotu: {e}"), 400
-        save_cfg(cfg); STATE["cache"].clear(); restart_market_stream()
+        save_cfg(cfg); STATE["cache"].clear()
     return jsonify(ok=True, settings=load_cfg())
 
 @app.get("/api/search")
@@ -431,18 +308,6 @@ def paper_chain():
     except TokenError as e: return jsonify(ok=False, error=str(e)), 401
     except requests.RequestException: return jsonify(ok=False, error="Upstox સાથે connection થયું નથી."), 502
 
-@app.get("/api/stream")
-def stream_events():
-    def events():
-        last = None
-        while True:
-            payload = json.dumps(STATE["live"])
-            if payload != last:
-                yield "data: " + payload + "\n\n"
-                last = payload
-            time.sleep(0.5)
-    return Response(events(), mimetype="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
-
 @app.get("/api/daily-history")
 def daily_history():
     if not STATE["token"]:
@@ -484,37 +349,6 @@ def daily_history():
     except (DataError, requests.RequestException) as e:
         return jsonify(ok=False, error=str(e)), 502
 
-@app.get("/api/saved-live")
-def saved_live():
-    timeframe = request.args.get("timeframe", "25")
-    if timeframe not in {"1", "5", "6", "15", "25", "60", "120", "240"}:
-        timeframe = "25"
-    try:
-        con = db_connect()
-        try:
-            rows = con.execute("SELECT minute, open, high, low, close FROM live_1m ORDER BY minute").fetchall()
-        finally:
-            con.close()
-        if not rows:
-            return jsonify(ok=True, mode="SAVED LIVE", candles=[], count=0,
-                           message="Live stream data collect thaya pachhi ahi dekhase.")
-        df = pd.DataFrame(rows, columns=["minute", "open", "high", "low", "close"])
-        df["time"] = pd.to_datetime(df["minute"], unit="s", utc=True).dt.tz_convert("Asia/Kolkata").dt.tz_localize(None)
-        df = df.set_index("time").drop(columns=["minute"])
-        minutes = int(timeframe)
-        if minutes == 1:
-            bars = df
-        else:
-            bars = resample(df, minutes)
-        candles = [{"t": int(pd.Timestamp(t, tz="Asia/Kolkata").timestamp()),
-                    "o": round(float(row.open), 2), "h": round(float(row.high), 2),
-                    "l": round(float(row.low), 2), "c": round(float(row.close), 2)}
-                   for t, row in bars.iterrows()]
-        return jsonify(ok=True, mode="SAVED LIVE", candles=candles,
-                       count=len(candles), timeframe=timeframe)
-    except Exception as e:
-        return jsonify(ok=False, error=f"Saved data read error: {str(e)[:160]}"), 500
-
 @app.get("/api/data")
 def data():
     mode = "live"
@@ -536,7 +370,6 @@ def data():
     STATE["cache"][ck] = (time.time(), out)
     return jsonify(out)
 
-start_market_stream_if_ready()
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)), debug=False)
