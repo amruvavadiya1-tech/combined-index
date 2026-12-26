@@ -96,15 +96,15 @@ def _get(url, params=None):
     if r.status_code == 401: raise TokenError("Token expire/khotu chhe. Navo token jodo.")
     return r
 
-def fetch_5m(key, days):
+def fetch_1m(key, days):
     k = quote(key, safe="")
     today = pd.Timestamp.now(tz="Asia/Kolkata").normalize().tz_localize(None)
     to, frm = today.strftime("%Y-%m-%d"), (today - pd.DateOffset(months=1)).strftime("%Y-%m-%d")
     rows, errs = [], []
-    r = _get(f"{API}/v3/historical-candle/{k}/minutes/5/{to}/{frm}")
+    r = _get(f"{API}/v3/historical-candle/{k}/minutes/1/{to}/{frm}")
     if r.ok: rows += r.json().get("data", {}).get("candles", [])
     else: errs.append(f"hist {r.status_code}")
-    r = _get(f"{API}/v3/historical-candle/intraday/{k}/minutes/5")
+    r = _get(f"{API}/v3/historical-candle/intraday/{k}/minutes/1")
     if r.ok: rows += r.json().get("data", {}).get("candles", [])
     else:  # fallback: v2 1-minute -> 5-minute
         r2 = _get(f"{API}/v2/historical-candle/intraday/{k}/1minute")
@@ -124,7 +124,7 @@ def live_frames(cfg):
     missing = [i["name"] for i in cfg["indices"] if not i["key"] or "FILL_ME" in i["key"]]
     if missing: raise DataError("Instrument key khuute chhe: " + ", ".join(missing))
     with ThreadPoolExecutor(4) as ex:
-        return list(ex.map(lambda i: fetch_5m(i["key"], cfg["lookback_days"]), cfg["indices"]))
+        return list(ex.map(lambda i: fetch_1m(i["key"], cfg["lookback_days"]), cfg["indices"]))
 
 # ---------------------------------------------------------------- Upstox V3 real-time stream
 def _extract_ltpc(feed):
@@ -416,7 +416,7 @@ def data():
     if not live_allowed():
         return jsonify(ok=False, error="Live mode mate server par APP_PASSWORD set karo.", code="config")
     timeframe = request.args.get("timeframe", "25")
-    if timeframe not in {"5", "15", "25", "60", "120", "240"}: timeframe = "25"
+    if timeframe not in {"5", "6", "15", "25", "60", "120", "240"}: timeframe = "25"
     timeframe = int(timeframe)
     ck = (mode, timeframe, STATE["token"][-6:])
     hit = STATE["cache"].get(ck)
