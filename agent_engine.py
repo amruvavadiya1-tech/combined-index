@@ -1,86 +1,70 @@
-"""Deterministic 6-minute signal engine for the two Combined Chart profiles.
-
-This module only analyses candles and returns signals. It never places orders.
-"""
+"""25-minute manual-horizontal-level strategy engine. Signals only; no order execution."""
 from __future__ import annotations
-
 from typing import Any
-import pandas as pd
 
 
-def _pivot_levels(candles: list[dict[str, Any]], left: int = 2, right: int = 2):
-    highs, lows = [], []
-    for i in range(left, len(candles) - right):
-        h = float(candles[i]["h"])
-        l = float(candles[i]["l"])
-        if all(h >= float(candles[j]["h"]) for j in range(i-left, i+right+1) if j != i):
-            highs.append({"index": i, "price": h, "time": candles[i]["t"]})
-        if all(l <= float(candles[j]["l"]) for j in range(i-left, i+right+1) if j != i):
-            lows.append({"index": i, "price": l, "time": candles[i]["t"]})
-    return highs, lows
+def _line_levels(lines: list[dict[str, Any]]):
+    entry = next((float(x["price"]) for x in lines if x.get("type") == "ENTRY"), None)
+    blue = sorted(float(x["price"]) for x in lines if x.get("type") == "RISK")
+    return entry, blue
 
 
-def _nearest_below(levels, price):
-    xs = [x for x in levels if x["price"] < price]
-    return max(xs, key=lambda x: x["price"]) if xs else None
+def analyse_chart(name: str, candles: list[dict[str, Any]], lines: list[dict[str, Any]]) -> dict[str, Any]:
+    if len(candles) < 3:
+        return {"chart": name, "status": "INSUFFICIENT_DATA", "signal": "NO_TRADE",
+                "message": "Need at least 3 25-minute candles."}
+    entry, blue = _line_levels(lines)
+    if entry is None or len(blue) != 2:
+        return {"chart": name, "status": "LEVELS_REQUIRED", "signal": "NO_TRADE",
+                "message": "Draw exactly one Black Entry line and two Blue risk lines."}
 
-
-def _nearest_above(levels, price):
-    xs = [x for x in levels if x["price"] > price]
-    return min(xs, key=lambda x: x["price"]) if xs else None
-
-
-def analyse_chart(name: str, candles: list[dict[str, Any]]) -> dict[str, Any]:
-    if len(candles) < 12:
-        return {"chart": name, "status": "INSUFFICIENT_DATA", "message": "6-minute candles are not enough yet."}
-    highs, lows = _pivot_levels(candles)
-    if len(highs) < 2 or len(lows) < 2:
-        return {"chart": name, "status": "INSUFFICIENT_SWINGS", "message": "Need more confirmed swing highs and lows."}
-
-    last = candles[-1]
+    # Last candle is the currently forming 25-minute candle. Breakout is tick-based
+    # against the preceding completed candle's high/low, not a candle-close signal.
     prev = candles[-2]
-    price = float(last["c"])
-    recent_highs, recent_lows = highs[-3:], lows[-3:]
-    hh = recent_highs[-1]["price"] > recent_highs[-2]["price"]
-    hl = recent_lows[-1]["price"] > recent_lows[-2]["price"]
-    lh = recent_highs[-1]["price"] < recent_highs[-2]["price"]
-    ll = recent_lows[-1]["price"] < recent_lows[-2]["price"]
-    trend = "UPTREND" if hh and hl else "DOWNTREND" if lh and ll else "SIDEWAYS"
+    cur = candles[-1]
+    price = float(cur["c"])
+    prev_high, prev_low = float(prev["h"]), float(prev["l"])
+    cur_high, cur_low = float(cur["h"]), float(cur["l"])
+    lower_blue, upper_blue = blue[0], blue[1]
+    if not (lower_blue < entry < upper_blue):
+        return {"chart": name, "status": "INVALID_LEVELS", "signal": "NO_TRADE",
+                "message": "Black Entry line must be between the two Blue lines."}
 
-    support = _nearest_below(lows, price)
-    resistance = _nearest_above(highs, price)
-    next_high = _nearest_above(highs, price)
-    next_low = _nearest_below(lows, price)
-    latest_low = lows[-1]
-    latest_high = highs[-1]
+    # Support/resistance touch tolerance is 0.15% of the entry level.
+    tol = entry * 0.0015
+    prior = candles[-3]
+    # Case 1: line acts as support/resistance and price reacts away from it.
+    buy_support = cur_low <= entry + tol and cur_low >= entry - tol and price > prev_high
+    sell_resistance = cur_high >= entry - tol and cur_high <= entry + tol and price < prev_low
 
-    # Use the last fully formed candle only. Swing pivots are confirmed after 2 bars.
-    bullish = float(last["c"]) > float(last["o"]) and float(last["c"]) > float(prev["c"])
-    bearish = float(last["c"]) < float(last["o"]) and float(last["c"]) < float(prev["c"])
-    near_support = support and abs(float(last["l"]) - support["price"]) / support["price"] <= 0.002
-    near_resistance = resistance and abs(float(last["h"]) - resistance["price"]) / resistance["price"] <= 0.002
-    breakout = float(last["c"]) > latest_high["price"]
-    breakdown = float(last["c"]) < latest_low["price"]
+    # Case 2: price crossed the level, retested it, and then broke the prior candle.
+    # A cross/retest may have happened in either of the last two bars.
+    breakout_seen = float(prior["c"]) <= entry and float(prev["c"]) > entry
+    breakout_retest_buy = breakout_seen and cur_low <= entry + tol and price > prev_high
+    breakdown_seen = float(prior["c"]) >= entry and float(prev["c"]) < entry
+    breakdown_retest_sell = breakdown_seen and cur_high >= entry - tol and price < prev_low
 
-    signal, setup, sl, target = "NO_TRADE", "No confirmed setup", None, None
-    if trend == "UPTREND" and breakout:
-        signal, setup, sl, target = "BUY", "Pullback breakout", support["price"] if support else latest_low["price"], next_high["price"] if next_high else None
-    elif trend == "DOWNTREND" and breakdown:
-        signal, setup, sl, target = "SELL", "Pullback breakdown", resistance["price"] if resistance else latest_high["price"], next_low["price"] if next_low else None
-    elif trend == "UPTREND" and near_support and bullish:
-        signal, setup, sl, target = "BUY", "Pullback support", support["price"], next_high["price"]
-    elif trend == "DOWNTREND" and near_resistance and bearish:
-        signal, setup, sl, target = "SELL", "Pullback resistance", resistance["price"], next_low["price"]
+    signal, setup = "NO_TRADE", "Waiting for level reaction / retest and candle extreme break"
+    if buy_support or breakout_retest_buy:
+        signal, setup = "BUY", "Black line support" if buy_support else "Breakout + retest"
+    elif sell_resistance or breakdown_retest_sell:
+        signal, setup = "SELL", "Black line resistance" if sell_resistance else "Breakdown + retest"
 
-    return {
-        "chart": name, "status": "OK", "trend": trend, "signal": signal, "setup": setup,
-        "price": round(price, 2),
-        "support": round(support["price"], 2) if support else None,
-        "resistance": round(resistance["price"], 2) if resistance else None,
-        "stop_loss": round(sl, 2) if sl is not None else None,
-        "take_profit": round(target, 2) if target is not None else None,
-        "last_candle_time": last["t"],
-    }
+    # Blue lines are directionally assigned: for BUY lower=SL, upper=TG;
+    # for SELL upper=SL, lower=TG.
+    sl = lower_blue if signal == "BUY" else upper_blue if signal == "SELL" else None
+    target = upper_blue if signal == "BUY" else lower_blue if signal == "SELL" else None
+    if signal == "BUY" and not (lower_blue < price < upper_blue):
+        signal, setup, sl, target = "NO_TRADE", "Price is outside the BUY risk corridor", None, None
+    if signal == "SELL" and not (lower_blue < price < upper_blue):
+        signal, setup, sl, target = "NO_TRADE", "Price is outside the SELL risk corridor", None, None
+
+    return {"chart": name, "status": "OK", "signal": signal, "setup": setup,
+            "price": round(price, 2), "entry_line": round(entry, 2),
+            "stop_loss": round(sl, 2) if sl is not None else None,
+            "take_profit": round(target, 2) if target is not None else None,
+            "previous_candle_high": round(prev_high, 2), "previous_candle_low": round(prev_low, 2),
+            "last_candle_time": cur["t"]}
 
 
 def combine_two_chart_signals(results: list[dict[str, Any]]) -> dict[str, Any]:
@@ -91,7 +75,7 @@ def combine_two_chart_signals(results: list[dict[str, Any]]) -> dict[str, Any]:
     if len(directions) == 1:
         direction = next(iter(directions))
         source = next(x for x in valid if x.get("signal") == direction)
-        return {"decision": direction, "reason": "A clear signal is available on at least one Combined Chart.",
-                "entry_chart": source["chart"], "stop_loss": source.get("stop_loss"),
-                "take_profit": source.get("take_profit"), "charts": results}
-    return {"decision": "NO_TRADE", "reason": "No confirmed entry signal.", "charts": results}
+        return {"decision": direction, "reason": "Clear signal from at least one Combined Chart.",
+                "entry_chart": source["chart"], "stop_loss": source["stop_loss"],
+                "take_profit": source["take_profit"], "charts": results}
+    return {"decision": "NO_TRADE", "reason": "No confirmed 25-minute entry signal.", "charts": results}
