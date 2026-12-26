@@ -64,13 +64,13 @@ def analyse_chart(name: str, candles: list[dict[str, Any]]) -> dict[str, Any]:
 
     signal, setup, sl, target = "NO_TRADE", "No confirmed setup", None, None
     if trend == "UPTREND" and breakout:
-        signal, setup, sl, target = "BUY", "Pullback breakout", latest_low["price"], next_high["price"] if next_high else None
+        signal, setup, sl, target = "BUY", "Pullback breakout", support["price"] if support else latest_low["price"], next_high["price"] if next_high else None
     elif trend == "DOWNTREND" and breakdown:
-        signal, setup, sl, target = "SELL", "Pullback breakdown", latest_high["price"], next_low["price"] if next_low else None
+        signal, setup, sl, target = "SELL", "Pullback breakdown", resistance["price"] if resistance else latest_high["price"], next_low["price"] if next_low else None
     elif trend == "UPTREND" and near_support and bullish:
-        signal, setup, sl, target = "BUY", "Pullback support", latest_low["price"], next_high["price"]
+        signal, setup, sl, target = "BUY", "Pullback support", support["price"], next_high["price"]
     elif trend == "DOWNTREND" and near_resistance and bearish:
-        signal, setup, sl, target = "SELL", "Pullback resistance", latest_high["price"], next_low["price"]
+        signal, setup, sl, target = "SELL", "Pullback resistance", resistance["price"], next_low["price"]
 
     return {
         "chart": name, "status": "OK", "trend": trend, "signal": signal, "setup": setup,
