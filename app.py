@@ -408,7 +408,8 @@ def compare_support_resistance():
     except Exception as e:
         return jsonify(ok=False, error="Comparison error: "+str(e)[:180]), 500
 
-\n# ---------------------------------------------------------------- Two-profile 25-minute manual-level strategy analysis
+
+# ---------------------------------------------------------------- Two-profile 25-minute manual-level strategy analysis
 AGENT_CACHE = {"key": None, "at": 0, "value": None}
 
 @app.post("/api/agent/analyse")
