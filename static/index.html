@@ -19,7 +19,7 @@
 </div>
 <div class="panel" id="paperPanel">
  <b>INDEX OPTIONS · PAPER TRADING</b>
- <p class="muted">Virtual capital ₹1,00,000 · CE / PE Buy · 1 lot per trade · કોઈ real order નહીં.</p>
+ <p class="muted">Virtual capital ₹1,00,000 · AI signalથી ચાર નિર્ધારિત ATM contractsમાં 1 lot paper entry · કોઈ real order નહીં.</p><p class="muted" id="paperAutoStatus">AI Agent Automatic Monitoring શરૂ હોય ત્યારે જ ચાર-contract Auto Paper Trading સક્રિય રહેશે.</p>
  <div class="row"><div><label>Index</label><select id="paperSymbol"><option value="BANKNIFTY">BANKNIFTY</option><option value="NIFTY">NIFTY 50</option><option value="SENSEX" selected>SENSEX</option></select></div><div><label>Expiry</label><select id="paperExpiry"><option value="">Load expiry</option></select></div><div><label>Option Type</label><select id="paperType"><option value="CE">CE</option><option value="PE">PE</option></select></div><div><label>Strike (ATM default)</label><select id="paperStrike"><option value="">Load option chain</option></select></div></div>
  <div class="stats" style="margin-top:10px"><div><small>INDEX SPOT</small><b id="paperSpot">—</b></div><div><small>OPTION PREMIUM</small><b id="paperPremium">—</b></div><div><small>LOT SIZE</small><b id="paperLot">—</b></div></div>
  <div class="row" style="margin-top:10px"><button id="paperLoad">Load Options</button><button id="paperBuy">BUY 1 LOT (PAPER)</button></div>
@@ -121,7 +121,8 @@ function agentRender(d){
  $('agentDecision').textContent=label+" · "+(x.reason||"");
  $('agentDecision').style.borderLeft="5px solid "+(label==="BUY"?"#16865d":label==="SELL"?"#d04444":"#98a2b3");
  $('agentCharts').innerHTML=(x.charts||[]).map(z=>'<div class="signal"><b>'+z.chart+'</b> · Status: '+(z.status||"—")+' · Signal: '+(z.signal||"NO_TRADE")+'<br>'+ (z.setup||z.message||"")+'<br>Price: '+(z.price??"—")+' · Entry Line: '+(z.entry_line??"—")+'<br>SL: '+(z.stop_loss??"—")+' · TG: '+(z.take_profit??"—")+'</div>').join("");
- if(label!=="NO_TRADE"&&label!==agentLastDecision){$('agentStatus').textContent="નવો "+label+" signal · "+(d.updated||"");}
+ if(label!=="NO_TRADE"&&label!==agentLastDecision){$('agentStatus').textContent="નવો "+label+" signal · "+(d.updated||"");if(agentTimer)paperAutoSignal(label,d);}
+ if(label==="NO_TRADE")paperAutoLastSignal="NO_TRADE";
  agentLastDecision=label;
 }
 async function agentAnalyse(){
@@ -135,7 +136,7 @@ async function agentAnalyse(){
 $('agentManual').onclick=agentAnalyse;
 $('agentAuto').onclick=()=>{
  if(agentTimer){clearInterval(agentTimer);agentTimer=null;$('agentAuto').textContent="Start Automatic Monitoring";$('agentStatus').textContent="Automatic monitoring બંધ.";return;}
- agentAnalyse();agentTimer=setInterval(agentAnalyse,15000);
+ paperAutoLastSignal="NO_TRADE";agentAnalyse();agentTimer=setInterval(agentAnalyse,15000);
  $('agentAuto').textContent="Stop Automatic Monitoring";$('agentStatus').textContent="Automatic monitoring ચાલુ · દર 15 સેકન્ડે બંને ચાર્ટ તપાસશે · App ખુલ્લી હોવી જરૂરી.";
 };
 
@@ -149,6 +150,43 @@ document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement
 const PAPER_START=100000, PAPER_KEY='index_options_paper_trades_v2';
 let paperRows=[],paperExpiry='',paperLot=0,paperChain=null,paperTimer=null,paperSymbol='SENSEX';
 function paperLoadState(){try{paperRows=JSON.parse(localStorage.getItem(PAPER_KEY)||'[]')||[]}catch(e){paperRows=[]}paperRender()}
+let paperAutoLastSignal="NO_TRADE",paperAutoBusy=false;
+async function paperAutoSignal(direction,agentData){
+ if(paperAutoBusy||paperAutoLastSignal===direction)return;
+ paperAutoBusy=true;paperAutoLastSignal=direction;
+ const type=direction==="BUY"?"CE":"PE";
+ const specs=[{symbol:"NIFTY",mode:"WEEKLY"},{symbol:"NIFTY",mode:"MONTHLY"},{symbol:"SENSEX",mode:"WEEKLY"},{symbol:"BANKNIFTY",mode:"MONTHLY"}];
+ const made=[],failed=[];
+ try{
+  for(const spec of specs){
+   try{
+    const ed=await api('/api/paper/expiries?symbol='+encodeURIComponent(spec.symbol));
+    const dates=(ed.expiries||[]).slice().sort();
+    if(!dates.length)throw Error("Expiry ઉપલબ્ધ નથી");
+    const monthlyDates=dates.filter((v,i)=>{const ym=v.slice(0,7);return !dates.some(w=>w.slice(0,7)===ym&&w>v)});
+    let expiry;
+    const today=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});if(spec.mode==="MONTHLY")expiry=monthlyDates.find(x=>x>=today);
+    else expiry=dates.find(x=>!monthlyDates.includes(x));
+    if(!expiry)throw Error(spec.mode+" expiry ઉપલબ્ધ નથી");
+    const cd=await api('/api/paper/chain?symbol='+encodeURIComponent(spec.symbol)+'&expiry='+encodeURIComponent(expiry));
+    const rows=(cd.rows||[]).filter(x=>x.strike!=null&&(type==="CE"?x.ce?.key:x.pe?.key));
+    if(!rows.length)throw Error("Option chain ખાલી");
+    const spot=Number(rows.find(x=>Number(x.spot)>0)?.spot||0);
+    const row=rows.reduce((best,x)=>Math.abs(Number(x.strike)-spot)<Math.abs(Number(best.strike)-spot)?x:best,rows[0]);
+    const side=type==="CE"?row.ce:row.pe,entry=Number(side?.ltp),qty=Number(ed.lot_size||0);
+    if(!(entry>0)||!(qty>0))throw Error("Premium અથવા lot size મળ્યા નથી");
+    if(paperRows.some(x=>x.status==="OPEN"&&x.autoSignal===direction&&x.symbol===spec.symbol&&x.expiry===expiry&&x.type===type&&Number(x.strike)===Number(row.strike)))throw Error("આ signalનું trade પહેલેથી open છે");
+    const cost=entry*qty;
+    if(cost>paperCash())throw Error("₹1,00,000 virtual capitalમાં પૂરતી રકમ નથી");
+    paperRows.push({id:Date.now().toString()+spec.symbol, symbol:spec.symbol, expiry, expiryMode:spec.mode, type, strike:Number(row.strike), key:side.key, entry, ltp:entry, qty, sl:0, target:0, status:"OPEN", autoSignal:direction, openedAt:new Date().toISOString()});
+    made.push(spec.symbol+" "+spec.mode+" "+type+" ATM "+row.strike);
+   }catch(e){failed.push(spec.symbol+" "+spec.mode+": "+e.message)}
+  }
+  paperSaveState();
+  $('paperAutoStatus').textContent="Auto Paper "+direction+" · "+made.length+"/4 entries · "+made.join(" | ")+(failed.length?" · સમસ્યા: "+failed.join(" | "):"");
+ }finally{paperAutoBusy=false;}
+}
+
 function paperSaveState(){localStorage.setItem(PAPER_KEY,JSON.stringify(paperRows));paperRender()}
 function paperCash(){return PAPER_START+paperRealized()-paperRows.filter(x=>x.status==='OPEN').reduce((s,x)=>s+x.entry*x.qty,0)}
 function paperRealized(){return paperRows.filter(x=>x.status==='CLOSED').reduce((s,x)=>s+(x.exit-x.entry)*x.qty,0)}
