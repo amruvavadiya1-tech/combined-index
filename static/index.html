@@ -141,7 +141,8 @@ $('cmpRun').onclick=async()=>{
 };
 $('cmpClear').onclick=()=>{cmpFields.forEach(id=>$(id).value='');localStorage.removeItem(CMP_KEY);$('cmpResults').innerHTML='';$('cmpStatus').textContent='Levels cleared.'};
 cmpLoad();
-\n// ---------------------------------------------------------------- AI Agent: both saved profiles, 25-minute manual-level signals
+
+// ---------------------------------------------------------------- AI Agent: both saved profiles, 25-minute manual-level signals
 let agentTimer=null, agentBusy=false, agentLastDecision="NO_TRADE";
 function agentProfilePair(){
  if(!profiles.old||!profiles.five)throw Error("Chart A / Chart B profile settings not available. Reload the app.");
