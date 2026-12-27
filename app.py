@@ -326,7 +326,89 @@ def search():
     return jsonify(ok=True, results=res)
 
 
-# ---------------------------------------------------------------- Two-profile 25-minute manual-level strategy analysis
+
+# ---------------------------------------------------------------- Independent 6-minute support/resistance and pullback comparison
+@app.post("/api/comparison/support-resistance")
+def compare_support_resistance():
+    if not STATE["token"]:
+        return jsonify(ok=False, error="Upstox token connect કરો."), 401
+    payload = request.get_json(silent=True) or {}
+    raw_profiles = payload.get("profiles")
+    raw_levels = payload.get("levels") or {}
+    if not isinstance(raw_profiles, list) or len(raw_profiles) != 2:
+        return jsonify(ok=False, error="Chart A અને Chart B profiles જરૂરી છે."), 400
+    kinds = [
+        ("support", "Support"),
+        ("resistance", "Resistance"),
+        ("pullback_support", "Pullback Support"),
+        ("pullback_resistance", "Pullback Resistance"),
+    ]
+    try:
+        clean_profiles = [clean_cfg(x) for x in raw_profiles]
+        results = []
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [pool.submit(live_frames, c) for c in clean_profiles]
+            for idx, (cfg, future) in enumerate(zip(clean_profiles, futures)):
+                one_minute = combine(future.result(), cfg)
+                candles = resample(one_minute, 6)
+                data = []
+                for t, r in candles.iterrows():
+                    data.append({"t": int(pd.Timestamp(t).timestamp()), "o": float(r.open),
+                                 "h": float(r.high), "l": float(r.low), "c": float(r.close)})
+                prefix = "A" if idx == 0 else "B"
+                metrics = []
+                for key, label in kinds:
+                    field = "cmp" + prefix + {"support":"S","resistance":"R",
+                                             "pullback_support":"PS","pullback_resistance":"PR"}[key]
+                    raw = str(raw_levels.get(field, "") or "")
+                    levels = []
+                    for part in raw.split(","):
+                        try:
+                            v = float(part.strip())
+                            if v > 0 and np.isfinite(v): levels.append(v)
+                        except ValueError: pass
+                    touches = success = 0
+                    for j, candle in enumerate(data):
+                        if j == 0: continue
+                        for level in levels:
+                            tol = level * 0.0015
+                            touched = candle["l"] <= level + tol and candle["h"] >= level - tol
+                            if not touched: continue
+                            if key == "pullback_support" and data[j-1]["c"] <= level: continue
+                            if key == "pullback_resistance" and data[j-1]["c"] >= level: continue
+                            touches += 1
+                            if key in ("support", "pullback_support"):
+                                success += int(candle["c"] > level)
+                            else:
+                                success += int(candle["c"] < level)
+                    failed = touches - success
+                    metrics.append({"key":key, "label":label, "touches":touches,
+                                    "success":success, "failed":failed,
+                                    "rate":round(success * 100 / touches, 1) if touches else 0})
+                results.append({"chart":"Combined Chart "+prefix,"metrics":metrics,
+                                "candles":len(data)})
+        totals = []
+        for r in results:
+            valid = [m for m in r["metrics"] if m["touches"]]
+            total_touch = sum(m["touches"] for m in valid)
+            total_success = sum(m["success"] for m in valid)
+            totals.append((r["chart"], round(total_success*100/total_touch,1) if total_touch else None))
+        if all(x[1] is None for x in totals):
+            comparison = "દાખલ કરેલી lines પર 6-minute candle touch મળ્યા નથી."
+        elif totals[0][1] is None: comparison = "Chart B પર measurable touches મળ્યા; Chart A માટે વધુ line/candle data જોઈએ."
+        elif totals[1][1] is None: comparison = "Chart A પર measurable touches મળ્યા; Chart B માટે વધુ line/candle data જોઈએ."
+        elif totals[0][1] > totals[1][1]: comparison = "Chart Aની aggregate reaction success rate વધારે છે ("+str(totals[0][1])+"% vs "+str(totals[1][1])+"%)."
+        elif totals[1][1] > totals[0][1]: comparison = "Chart Bની aggregate reaction success rate વધારે છે ("+str(totals[1][1])+"% vs "+str(totals[0][1])+"%)."
+        else: comparison = "બંને ચાર્ટની aggregate reaction success rate સમાન છે ("+str(totals[0][1])+"%)."
+        return jsonify(ok=True, results=results, comparison=comparison,
+                       candle_count=min(x["candles"] for x in results),
+                       updated=pd.Timestamp.now(tz="Asia/Kolkata").strftime("%H:%M:%S"))
+    except (TokenError, DataError, ValueError) as e:
+        return jsonify(ok=False, error=str(e)), 400
+    except Exception as e:
+        return jsonify(ok=False, error="Comparison error: "+str(e)[:180]), 500
+
+\n# ---------------------------------------------------------------- Two-profile 25-minute manual-level strategy analysis
 AGENT_CACHE = {"key": None, "at": 0, "value": None}
 
 @app.post("/api/agent/analyse")
