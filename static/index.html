@@ -136,7 +136,7 @@ async function agentAnalyse(){
 $('agentManual').onclick=agentAnalyse;
 $('agentAuto').onclick=()=>{
  if(agentTimer){clearInterval(agentTimer);agentTimer=null;$('agentAuto').textContent="Start Automatic Monitoring";$('agentStatus').textContent="Automatic monitoring બંધ.";return;}
- agentAnalyse();agentTimer=setInterval(agentAnalyse,15000);
+ paperAutoLastSignal="NO_TRADE";agentAnalyse();agentTimer=setInterval(agentAnalyse,15000);
  $('agentAuto').textContent="Stop Automatic Monitoring";$('agentStatus').textContent="Automatic monitoring ચાલુ · દર 15 સેકન્ડે બંને ચાર્ટ તપાસશે · App ખુલ્લી હોવી જરૂરી.";
 };
 
@@ -165,7 +165,7 @@ async function paperAutoSignal(direction,agentData){
     if(!dates.length)throw Error("Expiry ઉપલબ્ધ નથી");
     const monthlyDates=dates.filter((v,i)=>{const ym=v.slice(0,7);return !dates.some(w=>w.slice(0,7)===ym&&w>v)});
     let expiry;
-    if(spec.mode==="MONTHLY")expiry=monthlyDates.find(x=>x>=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'}))||monthlyDates[0];
+    const today=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});if(spec.mode==="MONTHLY")expiry=monthlyDates.find(x=>x>=today);
     else expiry=dates.find(x=>!monthlyDates.includes(x));
     if(!expiry)throw Error(spec.mode+" expiry ઉપલબ્ધ નથી");
     const cd=await api('/api/paper/chain?symbol='+encodeURIComponent(spec.symbol)+'&expiry='+encodeURIComponent(expiry));
