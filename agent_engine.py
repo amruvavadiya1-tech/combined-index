@@ -18,8 +18,8 @@ def analyse_chart(name: str, candles: list[dict[str, Any]], lines: list[dict[str
         return {"chart": name, "status": "WAITING_DATA", "signal": "NO_TRADE", "message": "25-minute candles પૂરતા નથી."}
     black = [float(x["price"]) for x in lines if x.get("type") in ("ENTRY", "BLACK", "SUPPORT_RESISTANCE")]
     green = [float(x["price"]) for x in lines if x.get("type") in ("TARGET", "GREEN")]
-    if not black or not green:
-        return {"chart": name, "status": "LEVELS_REQUIRED", "signal": "NO_TRADE", "message": "કાળી Support/Resistance અને લીલી Target line જરૂરી છે."}
+    if not green:
+        return {"chart": name, "status": "LEVELS_REQUIRED", "signal": "NO_TRADE", "message": "લીલી Target line જરૂરી છે."}
     import pandas as pd
     now = pd.Timestamp.now(tz="Asia/Kolkata").tz_localize(None)
     closed = [x for x in candles if pd.Timestamp.fromtimestamp(int(x["t"]), tz="Asia/Kolkata").tz_localize(None) + pd.Timedelta(minutes=25) <= now]
@@ -31,6 +31,9 @@ def analyse_chart(name: str, candles: list[dict[str, Any]], lines: list[dict[str
         return {"chart": name, "status": "GREEN_TARGET_TOUCHED", "signal": "NO_TRADE",
                 "current_price": float(latest["c"]), "green_line_hit": True,
                 "green_line": green_touch[0], "message": "લીલી Target line touch થઈ."}
+    if not black:
+        return {"chart": name, "status": "LEVELS_REQUIRED", "signal": "NO_TRADE",
+                "current_price": float(latest["c"]), "message": "કાળી Support/Resistance line જરૂરી છે."}
     if now.time() < pd.Timestamp("09:24").time():
         return {"chart": name, "status": "WAITING_TIME", "signal": "NO_TRADE",
                 "current_price": float(latest["c"]), "message": "09:24 પછી જ trade signal માન્ય રહેશે."}
