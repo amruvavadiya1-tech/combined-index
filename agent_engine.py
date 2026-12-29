@@ -25,6 +25,15 @@ def analyse_chart(name: str, candles: list[dict[str, Any]], lines: list[dict[str
     closed = [x for x in candles if pd.Timestamp.fromtimestamp(int(x["t"]), tz="Asia/Kolkata").tz_localize(None) + pd.Timedelta(minutes=25) <= now]
     if len(closed) < 4:
         return {"chart": name, "status": "WAITING_CLOSE", "signal": "NO_TRADE", "message": "પૂર્ણ 25-minute candlesની રાહમાં."}
+    latest = closed[-1]
+    green_touch = [x for x in green if float(latest["l"]) <= x <= float(latest["h"])]
+    if green_touch:
+        return {"chart": name, "status": "GREEN_TARGET_TOUCHED", "signal": "NO_TRADE",
+                "current_price": float(latest["c"]), "green_line_hit": True,
+                "green_line": green_touch[0], "message": "લીલી Target line touch થઈ."}
+    if now.time() < pd.Timestamp("09:24").time():
+        return {"chart": name, "status": "WAITING_TIME", "signal": "NO_TRADE",
+                "current_price": float(latest["c"]), "message": "09:24 પછી જ trade signal માન્ય રહેશે."}
     for j in range(len(closed) - 1, max(0, len(closed) - 3), -1):
         reaction, trigger = closed[j - 1], closed[j]
         price = float(trigger["c"])
