@@ -40,5 +40,5 @@ def analyse_chart(name: str, candles: list[dict[str, Any]], lines: list[dict[str
                 targets = [x for x in green if x < price]
                 target = max(targets) if targets else None
                 if sl is not None and sl > price and target is not None:
-                    return {"chart": name, "status": "SIGNAL", "signal": "SELL", "setup": "Resistance reaction પછી reaction candle Low break", "price": price, "entry_line": level, "stop_loss": sl, "take_profit": target, "bar_time": trigger["t"]}
+                    return {"chart": name, "status": "SIGNAL", "signal": "SELL", "setup": "Resistance reaction પછી reaction candle Low break", "price": price, "entry_line": level, "stop_loss": sl, "take_profit": target, "bar_time": trigger["t"], "current_price": price}
     return {"chart": name, "status": "MONITORING", "signal": "NO_TRADE", "current_price": float(closed[-1]["c"]), "message": "Support/Resistance reaction અને breakની રાહમાં."}
