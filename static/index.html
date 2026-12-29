@@ -235,7 +235,7 @@ function paperRender(){
  $('paperOpenPnl').textContent=(live>=0?'+₹':'-₹')+Math.abs(live).toFixed(2);
  $('paperRealized').textContent=(paperRealized()>=0?'+₹':'-₹')+Math.abs(paperRealized()).toFixed(2);
  $('paperOpenTrades').innerHTML=open.length?open.map(x=>'<div class="signal"><b>'+x.symbol+'</b> · '+x.type+' · '+x.strike+' · '+x.expiry+'<br>Entry ₹'+x.entry.toFixed(2)+' → LTP ₹'+Number(x.ltp||x.entry).toFixed(2)+' · Qty '+x.qty+' · P&L '+((Number(x.ltp||x.entry)-x.entry)*x.qty>=0?'+₹':'-₹')+Math.abs((Number(x.ltp||x.entry)-x.entry)*x.qty).toFixed(2)+'<br><button data-close="'+x.id+'">Exit Trade</button></div>').join(''):'No open trades.';
- $('paperHistory').innerHTML=closed.length?closed.slice().reverse().slice(0,30).map(x=>'<div class="signal">'+x.symbol+' · '+x.type+' '+x.strike+' · Entry ₹'+x.entry.toFixed(2)+' / Exit ₹'+x.exit.toFixed(2)+' · '+(x.pnl>=0?'+₹':'-₹')+Math.abs(x.pnl).toFixed(2)+'</div>').join(''):'No closed trades.';
+ $('paperHistory').innerHTML=closed.length?'<div class="muted" style="margin:6px 0">Showing latest '+Math.min(closed.length,10)+' of '+closed.length+' closed trades</div><div style="max-height:320px;overflow-y:auto;overscroll-behavior:contain;padding-right:4px">'+closed.slice().reverse().slice(0,10).map(x=>'<div class="signal">'+x.symbol+' · '+x.type+' '+x.strike+' · Entry ₹'+x.entry.toFixed(2)+' / Exit ₹'+x.exit.toFixed(2)+' · '+(x.pnl>=0?'+₹':'-₹')+Math.abs(x.pnl).toFixed(2)+'</div>').join('')+'</div>':'No closed trades.';
  $('paperOpenTrades').querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>paperClose(b.dataset.close));
 }
 function paperSelected(){
