@@ -1,17 +1,44 @@
-"""AI Agent strategy placeholder.
-
-All previous entry, exit, breakout, breakdown, support and resistance rules
-have been intentionally removed. Keep the agent inactive until new user-defined
-rules are supplied and implemented.
-"""
-
+"""User-defined 25-minute support/resistance paper-trading signals."""
 from typing import Any
 
 
+def _pivot_levels(candles: list[dict[str, Any]], before: int):
+    lows, highs = [], []
+    for i in range(1, min(before, len(candles) - 1)):
+        a, b, c = candles[i - 1], candles[i], candles[i + 1]
+        if float(b["l"]) < float(a["l"]) and float(b["l"]) < float(c["l"]):
+            lows.append((i, float(b["l"])))
+        if float(b["h"]) > float(a["h"]) and float(b["h"]) > float(c["h"]):
+            highs.append((i, float(b["h"])))
+    return lows[-1][1] if lows else None, highs[-1][1] if highs else None
+
+
 def analyse_chart(name: str, candles: list[dict[str, Any]], lines: list[dict[str, Any]]) -> dict[str, Any]:
-    return {
-        "chart": name,
-        "status": "RULES_NOT_CONFIGURED",
-        "signal": "NO_TRADE",
-        "message": "જૂના બધા Trading Rules દૂર કરવામાં આવ્યા છે. નવા Rules હજી સેટ થયા નથી."
-    }
+    if len(candles) < 4:
+        return {"chart": name, "status": "WAITING_DATA", "signal": "NO_TRADE", "message": "25-minute candles પૂરતા નથી."}
+    black = [float(x["price"]) for x in lines if x.get("type") in ("ENTRY", "BLACK", "SUPPORT_RESISTANCE")]
+    green = [float(x["price"]) for x in lines if x.get("type") in ("TARGET", "GREEN")]
+    if not black or not green:
+        return {"chart": name, "status": "LEVELS_REQUIRED", "signal": "NO_TRADE", "message": "કાળી Support/Resistance અને લીલી Target line જરૂરી છે."}
+    import pandas as pd
+    now = pd.Timestamp.now(tz="Asia/Kolkata").tz_localize(None)
+    closed = [x for x in candles if pd.Timestamp.fromtimestamp(int(x["t"]), tz="Asia/Kolkata").tz_localize(None) + pd.Timedelta(minutes=25) <= now]
+    if len(closed) < 4:
+        return {"chart": name, "status": "WAITING_CLOSE", "signal": "NO_TRADE", "message": "પૂર્ણ 25-minute candlesની રાહમાં."}
+    for j in range(len(closed) - 1, max(0, len(closed) - 3), -1):
+        reaction, trigger = closed[j - 1], closed[j]
+        price = float(trigger["c"])
+        for level in black:
+            if float(reaction["l"]) <= level and float(reaction["c"]) > level and float(trigger["h"]) > float(reaction["h"]):
+                sl, _ = _pivot_levels(closed, j)
+                targets = [x for x in green if x > price]
+                target = min(targets) if targets else None
+                if sl is not None and sl < price and target is not None:
+                    return {"chart": name, "status": "SIGNAL", "signal": "BUY", "setup": "Support reaction પછી reaction candle High break", "price": price, "entry_line": level, "stop_loss": sl, "take_profit": target, "bar_time": trigger["t"]}
+            if float(reaction["h"]) >= level and float(reaction["c"]) < level and float(trigger["l"]) < float(reaction["l"]):
+                _, sl = _pivot_levels(closed, j)
+                targets = [x for x in green if x < price]
+                target = max(targets) if targets else None
+                if sl is not None and sl > price and target is not None:
+                    return {"chart": name, "status": "SIGNAL", "signal": "SELL", "setup": "Resistance reaction પછી reaction candle Low break", "price": price, "entry_line": level, "stop_loss": sl, "take_profit": target, "bar_time": trigger["t"]}
+    return {"chart": name, "status": "MONITORING", "signal": "NO_TRADE", "message": "Support/Resistance reaction અને breakની રાહમાં."}
