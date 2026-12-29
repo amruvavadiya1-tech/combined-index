@@ -31,26 +31,31 @@ def analyse_chart(name: str, candles: list[dict[str, Any]], lines: list[dict[str
         return {"chart": name, "status": "GREEN_TARGET_TOUCHED", "signal": "NO_TRADE",
                 "current_price": float(latest["c"]), "green_line_hit": True,
                 "green_line": green_touch[0], "message": "લીલી Target line touch થઈ."}
-    if not black:
-        return {"chart": name, "status": "LEVELS_REQUIRED", "signal": "NO_TRADE",
-                "current_price": float(latest["c"]), "message": "કાળી Support/Resistance line જરૂરી છે."}
     if now.time() < pd.Timestamp("09:24").time():
         return {"chart": name, "status": "WAITING_TIME", "signal": "NO_TRADE",
                 "current_price": float(latest["c"]), "message": "09:24 પછી જ trade signal માન્ય રહેશે."}
-    for j in range(len(closed) - 1, max(0, len(closed) - 3), -1):
-        reaction, trigger = closed[j - 1], closed[j]
-        price = float(trigger["c"])
-        for level in black:
-            if float(reaction["l"]) <= level and float(reaction["c"]) > level and float(trigger["h"]) > float(reaction["h"]):
-                sl, _ = _pivot_levels(closed, j)
-                targets = [x for x in green if x > price]
-                target = min(targets) if targets else None
-                if sl is not None and sl < price and target is not None:
-                    return {"chart": name, "status": "SIGNAL", "signal": "BUY", "setup": "Support reaction પછી reaction candle High break", "price": price, "entry_line": level, "stop_loss": sl, "take_profit": target, "bar_time": trigger["t"], "current_price": price}
-            if float(reaction["h"]) >= level and float(reaction["c"]) < level and float(trigger["l"]) < float(reaction["l"]):
-                _, sl = _pivot_levels(closed, j)
-                targets = [x for x in green if x < price]
-                target = max(targets) if targets else None
-                if sl is not None and sl > price and target is not None:
-                    return {"chart": name, "status": "SIGNAL", "signal": "SELL", "setup": "Resistance reaction પછી reaction candle Low break", "price": price, "entry_line": level, "stop_loss": sl, "take_profit": target, "bar_time": trigger["t"], "current_price": price}
+    touched = [level for level in black if float(latest["l"]) <= level <= float(latest["h"])]
+    if touched:
+        level = touched[0]
+        price = float(latest["c"])
+        if price > level:
+            sl, _ = _pivot_levels(closed, len(closed) - 1)
+            targets = [x for x in green if x > price]
+            target = min(targets) if targets else None
+            if sl is not None and sl < price and target is not None:
+                return {"chart": name, "status": "SIGNAL", "signal": "BUY",
+                        "setup": "Black Support line touch · BUY", "price": price,
+                        "entry_line": level, "stop_loss": sl, "take_profit": target,
+                        "bar_time": latest["t"], "current_price": price}
+        elif price < level:
+            _, sl = _pivot_levels(closed, len(closed) - 1)
+            targets = [x for x in green if x < price]
+            target = max(targets) if targets else None
+            if sl is not None and sl > price and target is not None:
+                return {"chart": name, "status": "SIGNAL", "signal": "SELL",
+                        "setup": "Black Resistance line touch · SELL", "price": price,
+                        "entry_line": level, "stop_loss": sl, "take_profit": target,
+                        "bar_time": latest["t"], "current_price": price}
+        return {"chart": name, "status": "WAITING_LEVELS", "signal": "NO_TRADE",
+                "current_price": price, "message": "Black line touch; valid swing SL or green target not found."}
     return {"chart": name, "status": "MONITORING", "signal": "NO_TRADE", "current_price": float(closed[-1]["c"]), "message": "Support/Resistance reaction અને breakની રાહમાં."}
