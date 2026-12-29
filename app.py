@@ -327,7 +327,7 @@ def search():
 
 
 
-# ---------------------------------------------------------------- Two-profile 25-minute manual-level strategy analysis
+# ---------------------------------------------------------------- Active Combined Chart 25-minute manual-level strategy analysis
 AGENT_CACHE = {"key": None, "at": 0, "value": None}
 
 @app.post("/api/agent/analyse")
@@ -335,37 +335,38 @@ def agent_analyse():
     if not STATE["token"]:
         return jsonify(ok=False, error="AI Agent માટે Upstox token જોડો."), 401
     payload = request.get_json(silent=True) or {}
-    profiles = payload.get("profiles")
-    lines_by_profile = payload.get("lines")
-    if not isinstance(profiles, list) or len(profiles) != 2:
-        return jsonify(ok=False, error="બંને Combined Chart profiles મોકલો."), 400
-    if not isinstance(lines_by_profile, list) or len(lines_by_profile) != 2:
-        return jsonify(ok=False, error="બંને ચાર્ટની Entry અને Blue lines મોકલો."), 400
+    profile = payload.get("profile")
+    raw_lines = payload.get("lines")
+    if not isinstance(profile, dict):
+        return jsonify(ok=False, error="હાલના Combined Chartની profile settings મોકલો."), 400
+    if not isinstance(raw_lines, list):
+        return jsonify(ok=False, error="હાલના Combined Chartની Entry અને Blue lines મોકલો."), 400
     try:
-        clean_profiles = [clean_cfg(x) for x in profiles]
-        cache_key = json.dumps({"profiles": clean_profiles, "lines": lines_by_profile}, sort_keys=True)
+        cfg = clean_cfg(profile)
+        valid_lines = []
+        for line in raw_lines:
+            if line.get("type") in ("ENTRY", "RISK"):
+                price = float(line.get("price", 0))
+                if price > 0:
+                    valid_lines.append({"type": line["type"], "price": price})
+        cache_key = json.dumps({"profile": cfg, "lines": valid_lines}, sort_keys=True)
         if AGENT_CACHE["key"] == cache_key and time.time() - AGENT_CACHE["at"] < 8:
             return jsonify(AGENT_CACHE["value"])
-        from agent_engine import analyse_chart, combine_two_chart_signals
-        results = []
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            futures = [pool.submit(live_frames, cfg) for cfg in clean_profiles]
-            for i, (cfg, future) in enumerate(zip(clean_profiles, futures)):
-                one_minute = combine(future.result(), cfg)
-                candles_df = resample(one_minute, 25)
-                candles = [{"t": int(pd.Timestamp(t).timestamp()), "o": float(x.open),
-                            "h": float(x.high), "l": float(x.low), "c": float(x.close)}
-                           for t, x in candles_df.iterrows()]
-                raw_lines = lines_by_profile[i] if isinstance(lines_by_profile[i], list) else []
-                valid_lines = []
-                for line in raw_lines:
-                    if line.get("type") in ("ENTRY", "RISK"):
-                        price = float(line.get("price", 0))
-                        if price > 0: valid_lines.append({"type": line["type"], "price": price})
-                results.append(analyse_chart("Combined Chart " + ("A" if i == 0 else "B"), candles, valid_lines))
-        decision = combine_two_chart_signals(results)
-        response = {"ok": True, "decision": decision, "updated": pd.Timestamp.now(tz="Asia/Kolkata").strftime("%H:%M:%S"),
-                    "timeframe": "25M"}
+        from agent_engine import analyse_chart
+        one_minute = combine(live_frames(cfg), cfg)
+        candles_df = resample(one_minute, 25)
+        candles = [{"t": int(pd.Timestamp(t).timestamp()), "o": float(x.open),
+                    "h": float(x.high), "l": float(x.low), "c": float(x.close)}
+                   for t, x in candles_df.iterrows()]
+        result = analyse_chart("Active Combined Chart", candles, valid_lines)
+        decision = {"decision": result.get("signal", "NO_TRADE"),
+                    "reason": result.get("setup") or result.get("message", ""),
+                    "chart": result,
+                    "stop_loss": result.get("stop_loss"),
+                    "take_profit": result.get("take_profit")}
+        response = {"ok": True, "decision": decision,
+                    "updated": pd.Timestamp.now(tz="Asia/Kolkata").strftime("%H:%M:%S"),
+                    "timeframe": "25M", "profile_id": payload.get("profile_id")}
         AGENT_CACHE.update({"key": cache_key, "at": time.time(), "value": response})
         return jsonify(response)
     except (TokenError, DataError, ValueError) as e:
