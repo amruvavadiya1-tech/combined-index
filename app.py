@@ -327,24 +327,33 @@ def search():
 
 
 
-# ---------------------------------------------------------------- AI Agent disabled until new user-defined rules are installed
+# ---------------------------------------------------------------- AI Agent: all configured Combined Chart profiles
+from agent_engine import analyse_chart
+
 @app.post("/api/agent/analyse")
 def agent_analyse():
-    return jsonify(
-        ok=True,
-        updated=pd.Timestamp.now(tz="Asia/Kolkata").strftime("%H:%M:%S"),
-        timeframe=None,
-        decision={
-            "decision": "NO_TRADE",
-            "reason": "જૂના બધા Trading Rules દૂર કરવામાં આવ્યા છે. નવા Rules હજી સેટ થયા નથી.",
-            "chart": {
-                "chart": "Active Combined Chart",
-                "status": "RULES_NOT_CONFIGURED",
-                "signal": "NO_TRADE",
-                "message": "AI Agent નવા Rules મળ્યા પછી જ સક્રિય થશે."
-            }
-        }
-    )
+    payload = request.get_json(silent=True) or {}
+    profiles = payload.get("profiles") or []
+    results, errors = [], []
+    for item in profiles:
+        try:
+            profile_id = str(item.get("id", "profile"))
+            cfg = clean_cfg(item.get("profile") or {})
+            frames = live_frames(cfg)
+            combined = combine(frames, cfg)
+            candles_df = resample(combined, 25)
+            candles = [{"t": int(t.timestamp()), "o": float(r.open), "h": float(r.high),
+                        "l": float(r.low), "c": float(r.close)} for t, r in candles_df.iterrows()]
+            result = analyse_chart(profile_id, candles, item.get("lines") or [])
+            result["profile_id"] = profile_id
+            results.append(result)
+        except Exception as exc:
+            errors.append({"profile_id": str(item.get("id", "profile")), "message": str(exc)})
+    signals = [x for x in results if x.get("signal") in ("BUY", "SELL")]
+    return jsonify(ok=True, updated=pd.Timestamp.now(tz="Asia/Kolkata").strftime("%H:%M:%S"),
+                   timeframe=25, decision={"decision": signals[0]["signal"] if signals else "NO_TRADE",
+                   "reason": (str(len(signals)) + " Combined Chart signal(s)") if signals else "હાલ કોઈ પુષ્ટિ થયેલો signal નથી.",
+                   "charts": results, "signals": signals, "errors": errors})
 
 
 # ---------------------------------------------------------------- Options paper-trading market data (read-only; no order placement)
