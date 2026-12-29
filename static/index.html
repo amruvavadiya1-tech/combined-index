@@ -179,9 +179,9 @@ async function paperAutoSignal(direction,signal){
 }
 
 async function paperUpdateAutoTrades(charts){
- const open=paperRows.filter(t=>t.status==='OPEN'&&t.sourceProfile);
- if(!open.length)return;
  const globalTargetHit=charts.some(z=>z.green_line_hit===true);
+ const open=paperRows.filter(t=>t.status==='OPEN'&&(t.sourceProfile||globalTargetHit));
+ if(!open.length)return;
  const quotes=new Map();
  for(const t of open){
   const k=t.symbol+'|'+t.expiry;
@@ -195,11 +195,11 @@ async function paperUpdateAutoTrades(charts){
   const row=data?.rows?.find(r=>Number(r.strike)===Number(t.strike));
   const side=row&&(t.type==='CE'?row.ce:row.pe);
   if(side&&Number(side.ltp)>0){t.ltp=Number(side.ltp);changed=true;}
-  const chart=charts.find(z=>z.profile_id===t.sourceProfile);
+  const chart=t.sourceProfile?charts.find(z=>z.profile_id===t.sourceProfile):null;
   const px=Number(chart?.current_price);
   const hitSL=t.autoSignal==='BUY'?px<=Number(t.underlyingSL):px>=Number(t.underlyingSL);
   const hitTarget=t.autoSignal==='BUY'?px>=Number(t.underlyingTarget):px<=Number(t.underlyingTarget);
-  if(globalTargetHit||(px>0&&((Number(t.underlyingSL)>0&&hitSL)||(Number(t.underlyingTarget)>0&&hitTarget)))){
+  if(globalTargetHit||(t.sourceProfile&&px>0&&((Number(t.underlyingSL)>0&&hitSL)||(Number(t.underlyingTarget)>0&&hitTarget)))){
    t.exit=Number(t.ltp||t.entry);t.pnl=(t.exit-t.entry)*t.qty;t.status='CLOSED';t.closedAt=new Date().toISOString();
    t.reason=globalTargetHit?'Any Combined Chart Green Target':hitSL?'Underlying Swing SL':'Underlying Green Target';changed=true;
   }
