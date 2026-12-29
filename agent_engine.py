@@ -41,7 +41,7 @@ def analyse_chart(name: str, candles: list[dict[str, Any]], lines: list[dict[str
         level = touched[0]
         price = float(trigger["c"])
         if float(trigger["h"]) > float(reaction["h"]) and float(reaction["c"]) >= level:
-            sl, _ = _pivot_levels(closed, len(closed) - 2)
+            sl, _ = _pivot_levels(closed, len(closed) - 1)
             targets = [x for x in green if x > price]
             target = min(targets) if targets else None
             if sl is not None and sl < price and target is not None:
@@ -50,7 +50,7 @@ def analyse_chart(name: str, candles: list[dict[str, Any]], lines: list[dict[str
                         "price": price, "entry_line": level, "stop_loss": sl,
                         "take_profit": target, "bar_time": trigger["t"], "current_price": price}
         if float(trigger["l"]) < float(reaction["l"]) and float(reaction["c"]) <= level:
-            _, sl = _pivot_levels(closed, len(closed) - 2)
+            _, sl = _pivot_levels(closed, len(closed) - 1)
             targets = [x for x in green if x < price]
             target = max(targets) if targets else None
             if sl is not None and sl > price and target is not None:
