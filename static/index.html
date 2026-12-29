@@ -117,7 +117,7 @@ function agentRender(d){
  $('agentDecision').textContent=x.reason||x.decision||'NO_TRADE';
  $('agentDecision').style.borderLeft='5px solid '+(x.decision==='BUY'?'#16865d':x.decision==='SELL'?'#d04444':'#98a2b3');
  $('agentCharts').innerHTML=charts.map(z=>'<div class="signal"><b>'+z.chart+'</b> · '+(z.status||'—')+' · '+(z.signal||'NO_TRADE')+'<br>'+(z.setup||z.message||'')+'<br>Entry '+(z.price??'—')+' · SL '+(z.stop_loss??'—')+' · Target '+(z.take_profit??'—')+'</div>').join('');
- for(const s of (x.signals||[])){const k=[s.profile_id,s.signal,s.bar_time].join(':');if(!agentSeenSignals.has(k)){agentSeenSignals.add(k);if(agentTimer)paperAutoSignal(s.signal,s);}}
+ paperUpdateAutoTrades(charts);\n for(const s of (x.signals||[])){const k=[s.profile_id,s.signal,s.bar_time].join(':');if(!agentSeenSignals.has(k)){agentSeenSignals.add(k);if(agentTimer)paperAutoSignal(s.signal,s);}}
 }
 async function agentAnalyse(){
  if(agentBusy)return;agentBusy=true;
@@ -177,6 +177,32 @@ async function paperAutoSignal(direction,signal){
  }finally{paperAutoBusy=false;}
 }
 
+async function paperUpdateAutoTrades(charts){
+ const open=paperRows.filter(t=>t.status==='OPEN'&&t.sourceProfile);
+ if(!open.length)return;
+ const quotes=new Map();
+ for(const t of open){
+  const k=t.symbol+'|'+t.expiry;
+  if(!quotes.has(k)){
+   try{quotes.set(k,await api('/api/paper/chain?symbol='+encodeURIComponent(t.symbol)+'&expiry='+encodeURIComponent(t.expiry)))}catch(e){quotes.set(k,null)}
+  }
+ }
+ let changed=false;
+ for(const t of open){
+  const data=quotes.get(t.symbol+'|'+t.expiry);
+  const row=data?.rows?.find(r=>Number(r.strike)===Number(t.strike));
+  const side=row&&(t.type==='CE'?row.ce:row.pe);
+  if(side&&Number(side.ltp)>0){t.ltp=Number(side.ltp);changed=true;}
+  const chart=charts.find(z=>z.profile_id===t.sourceProfile);
+  const px=Number(chart?.current_price);
+  const hitSL=t.autoSignal==='BUY'?px<=Number(t.underlyingSL):px>=Number(t.underlyingSL);
+  const hitTarget=t.autoSignal==='BUY'?px>=Number(t.underlyingTarget):px<=Number(t.underlyingTarget);
+  if(px>0&&((Number(t.underlyingSL)>0&&hitSL)||(Number(t.underlyingTarget)>0&&hitTarget))){
+   t.exit=Number(t.ltp||t.entry);t.pnl=(t.exit-t.entry)*t.qty;t.status='CLOSED';t.closedAt=new Date().toISOString();t.reason=hitSL?'Underlying Swing SL':'Underlying Green Target';changed=true;
+  }
+ }
+ if(changed)paperSaveState();
+}
 function paperSaveState(){localStorage.setItem(PAPER_KEY,JSON.stringify(paperRows));paperRender()}
 function paperCash(){return PAPER_START+paperRealized()-paperRows.filter(x=>x.status==='OPEN').reduce((s,x)=>s+x.entry*x.qty,0)}
 function paperRealized(){return paperRows.filter(x=>x.status==='CLOSED').reduce((s,x)=>s+(x.exit-x.entry)*x.qty,0)}
