@@ -20,9 +20,18 @@ def analyse_chart(name: str, candles: list[dict[str, Any]], lines: list[dict[str
         return {"chart": name, "status": "GREEN_TARGET_TOUCHED", "signal": "NO_TRADE",
                 "current_price": float(latest["c"]), "green_line_hit": True,
                 "green_line": green_touch[0], "message": "લીલી Target line touch થઈ."}
-    if now.time() < pd.Timestamp("09:24").time():
-        return {"chart": name, "status": "WAITING_TIME", "signal": "NO_TRADE",
-                "current_price": float(latest["c"]), "message": "09:24 પછી જ trade signal માન્ય રહેશે."}
+    market_date = now.date()
+    market_open = pd.Timestamp("09:24").time()
+    market_close = pd.Timestamp("15:30").time()
+    if now.weekday() >= 5 or now.time() < market_open or now.time() >= market_close:
+        return {"chart": name, "status": "MARKET_CLOSED", "signal": "NO_TRADE",
+                "current_price": float(latest["c"]),
+                "message": "નવી Entry માત્ર trading day પર 09:24 થી 15:30 વચ્ચે જ માન્ય છે."}
+    latest_time = pd.Timestamp.fromtimestamp(int(latest["t"]), tz="Asia/Kolkata").tz_localize(None)
+    if latest_time.date() != market_date:
+        return {"chart": name, "status": "NO_TODAY_CANDLE", "signal": "NO_TRADE",
+                "current_price": float(latest["c"]),
+                "message": "આજે બનેલી 25-minute candle ઉપલબ્ધ નથી; નવી Entry નહીં."}
     reaction = closed[-2]
     trigger = closed[-1]
     touched = [level for level in black if float(reaction["l"]) <= level <= float(reaction["h"])]
