@@ -11,7 +11,7 @@
 
 <div class="panel" id="agentPanel">
  <b>AI AGENT · ACTIVE COMBINED CHART</b>
- <p class="muted">જૂના બધા Trading Rules દૂર કરેલા છે. નવા Rules સેટ થાય ત્યાં સુધી Agent કોઈ BUY / SELL Signal કે Paper Entry આપશે નહીં.</p>
+ <p class="muted">25-minute Support/Resistance Pullback Break · 09:24 પછી જ નવી Entry · કોઈપણ Combined Chartની લીલી Target line touch થાય તો બધા Auto Paper Trades એકસાથે Exit થશે.</p>
  <div class="row"><button id="agentManual" type="button">Manual Analysis</button><button id="agentAuto" type="button">Start Automatic Monitoring</button></div>
  <p class="muted" id="agentStatus">જૂના Rules દૂર કરેલા છે · નવા Rulesની રાહમાં · હાલ NO TRADE.</p>
  <div id="agentDecision" class="signal">હજુ કોઈ વિશ્લેષણ થયું નથી.</div>
@@ -181,6 +181,7 @@ async function paperAutoSignal(direction,signal){
 async function paperUpdateAutoTrades(charts){
  const open=paperRows.filter(t=>t.status==='OPEN'&&t.sourceProfile);
  if(!open.length)return;
+ const globalTargetHit=charts.some(z=>z.green_line_hit===true);
  const quotes=new Map();
  for(const t of open){
   const k=t.symbol+'|'+t.expiry;
@@ -198,8 +199,9 @@ async function paperUpdateAutoTrades(charts){
   const px=Number(chart?.current_price);
   const hitSL=t.autoSignal==='BUY'?px<=Number(t.underlyingSL):px>=Number(t.underlyingSL);
   const hitTarget=t.autoSignal==='BUY'?px>=Number(t.underlyingTarget):px<=Number(t.underlyingTarget);
-  if(px>0&&((Number(t.underlyingSL)>0&&hitSL)||(Number(t.underlyingTarget)>0&&hitTarget))){
-   t.exit=Number(t.ltp||t.entry);t.pnl=(t.exit-t.entry)*t.qty;t.status='CLOSED';t.closedAt=new Date().toISOString();t.reason=hitSL?'Underlying Swing SL':'Underlying Green Target';changed=true;
+  if(globalTargetHit||(px>0&&((Number(t.underlyingSL)>0&&hitSL)||(Number(t.underlyingTarget)>0&&hitTarget)))){
+   t.exit=Number(t.ltp||t.entry);t.pnl=(t.exit-t.entry)*t.qty;t.status='CLOSED';t.closedAt=new Date().toISOString();
+   t.reason=globalTargetHit?'Any Combined Chart Green Target':hitSL?'Underlying Swing SL':'Underlying Green Target';changed=true;
   }
  }
  if(changed)paperSaveState();
