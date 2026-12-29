@@ -2,17 +2,6 @@
 from typing import Any
 
 
-def _pivot_levels(candles: list[dict[str, Any]], before: int):
-    lows, highs = [], []
-    for i in range(1, min(before, len(candles) - 1)):
-        a, b, c = candles[i - 1], candles[i], candles[i + 1]
-        if float(b["l"]) < float(a["l"]) and float(b["l"]) < float(c["l"]):
-            lows.append((i, float(b["l"])))
-        if float(b["h"]) > float(a["h"]) and float(b["h"]) > float(c["h"]):
-            highs.append((i, float(b["h"])))
-    return lows[-1][1] if lows else None, highs[-1][1] if highs else None
-
-
 def analyse_chart(name: str, candles: list[dict[str, Any]], lines: list[dict[str, Any]]) -> dict[str, Any]:
     if len(candles) < 4:
         return {"chart": name, "status": "WAITING_DATA", "signal": "NO_TRADE", "message": "25-minute candles પૂરતા નથી."}
@@ -41,19 +30,19 @@ def analyse_chart(name: str, candles: list[dict[str, Any]], lines: list[dict[str
         level = touched[0]
         price = float(trigger["c"])
         if float(trigger["h"]) > float(reaction["h"]) and float(reaction["c"]) >= level:
-            sl, _ = _pivot_levels(closed, len(closed) - 1)
+            sl = price - 100.0
             targets = [x for x in green if x > price]
             target = min(targets) if targets else None
-            if sl is not None and sl < price and target is not None:
+            if target is not None:
                 return {"chart": name, "status": "SIGNAL", "signal": "BUY",
                         "setup": "Black Support touch · next 25-minute candle breaks previous candle High",
                         "price": price, "entry_line": level, "stop_loss": sl,
                         "take_profit": target, "bar_time": trigger["t"], "current_price": price}
         if float(trigger["l"]) < float(reaction["l"]) and float(reaction["c"]) <= level:
-            _, sl = _pivot_levels(closed, len(closed) - 1)
+            sl = price + 100.0
             targets = [x for x in green if x < price]
             target = max(targets) if targets else None
-            if sl is not None and sl > price and target is not None:
+            if target is not None:
                 return {"chart": name, "status": "SIGNAL", "signal": "SELL",
                         "setup": "Black Resistance touch · next 25-minute candle breaks previous candle Low",
                         "price": price, "entry_line": level, "stop_loss": sl,
