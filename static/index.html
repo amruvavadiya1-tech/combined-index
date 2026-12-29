@@ -19,7 +19,7 @@
 </div>
 <div class="panel" id="paperPanel">
  <b>INDEX OPTIONS · PAPER TRADING</b>
- <p class="muted">Virtual capital ₹1,00,000 · AI signalથી ચાર નિર્ધારિત ATM contractsમાં 1 lot paper entry · કોઈ real order નહીં.</p><p class="muted" id="paperAutoStatus">AI Agent Automatic Monitoring શરૂ હોય ત્યારે જ ચાર-contract Auto Paper Trading સક્રિય રહેશે.</p>
+ <p class="muted">Virtual capital ₹1,00,000 · દરેક Combined Chart signal પર ચાર નિર્ધારિત ITM contractsમાં 1 lot paper entry · કોઈ real order નહીં.</p><p class="muted" id="paperAutoStatus">AI Agent Automatic Monitoring શરૂ હોય ત્યારે જ ચાર-contract Auto Paper Trading સક્રિય રહેશે.</p>
  <div class="row"><div><label>Index</label><select id="paperSymbol"><option value="BANKNIFTY">BANKNIFTY</option><option value="NIFTY">NIFTY 50</option><option value="SENSEX" selected>SENSEX</option></select></div><div><label>Expiry</label><select id="paperExpiry"><option value="">Load expiry</option></select></div><div><label>Option Type</label><select id="paperType"><option value="CE">CE</option><option value="PE">PE</option></select></div><div><label>Strike (ATM default)</label><select id="paperStrike"><option value="">Load option chain</option></select></div></div>
  <div class="stats" style="margin-top:10px"><div><small>INDEX SPOT</small><b id="paperSpot">—</b></div><div><small>OPTION PREMIUM</small><b id="paperPremium">—</b></div><div><small>LOT SIZE</small><b id="paperLot">—</b></div></div>
  <div class="row" style="margin-top:10px"><button id="paperLoad">Load Options</button><button id="paperBuy">BUY 1 LOT (PAPER)</button></div>
@@ -29,7 +29,7 @@
  <b>Open Trades</b><div id="paperOpenTrades" class="muted">No open trades.</div>
  <b style="display:block;margin-top:12px">Trade History</b><div id="paperHistory" class="muted">No closed trades.</div>
 </div>
-<div class="panel"><b>Trading Levels · Horizontal Lines</b><p class="muted">Entry માટે Black, Stop-Loss માટે Red અને Take Profit માટે Green line ઉમેરો. દરેક Combined Chart profileની lines અલગ સાચવાશે અને તમે Delete ન કરો ત્યાં સુધી રહેશે.</p><div class="row"><div><label>Line type</label><select id="lineType"><option value="ENTRY">ENTRY · Black</option><option value="RISK">STOP-LOSS / TAKE PROFIT · Blue</option></select></div><div><label>Price level</label><input id="linePrice" type="number" step="0.05" placeholder="ઉદાહરણ: 25000"></div></div><button id="addHorizontalLine" type="button">Add trading level</button><div id="lineList" class="muted"></div></div>
+<div class="panel"><b>Trading Levels · Horizontal Lines</b><p class="muted">કાળી line Support/Resistance અને લીલી line Target માટે છે. Swing Low/High પરથી SL આપમેળે નક્કી થશે. દરેક profileની lines અલગ રહેશે.</p><div class="row"><div><label>Line type</label><select id="lineType"><option value="ENTRY">ENTRY · Black</option><option value="TARGET">TARGET · Green</option></select></div><div><label>Price level</label><input id="linePrice" type="number" step="0.05" placeholder="ઉદાહરણ: 25000"></div></div><button id="addHorizontalLine" type="button">Add trading level</button><div id="lineList" class="muted"></div></div>
 <script>
 const $=id=>document.getElementById(id);let chart,series,mode='live',cfg={},installPrompt=null,timeframe=25,horizontalLines=[],profiles={},liveSource=null,loadedCandles=[],historicalDaily=false;
 async function api(url,opts={}){let r=await fetch(url,{credentials:'same-origin',...opts}),d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'HTTP '+r.status);return d}
@@ -57,7 +57,7 @@ function applyLiveTick(d){
  $('mode').textContent='LIVE / '+(timeframe===60?'1H':timeframe===120?'2H':timeframe===240?'4H':timeframe+'M');
 }
 function init(){if(!window.LightweightCharts){msg('Chart library load ન થઈ. Internet તપાસો.');return}chart=LightweightCharts.createChart($('chart'),{layout:{background:{color:'#ffffff'},textColor:'#344054'},grid:{vertLines:{color:'#eef1f5'},horzLines:{color:'#eef1f5'}},timeScale:{timeVisible:true}});series=chart.addCandlestickSeries({upColor:'#24b47e',downColor:'#ef5350',borderUpColor:'#24b47e',borderDownColor:'#ef5350',wickUpColor:'#24b47e',wickDownColor:'#ef5350'})}
-const LINE_COLORS={ENTRY:'#111827',RISK:'#2563eb'};
+const LINE_COLORS={ENTRY:'#111827',TARGET:'#16a34a'};
 function activeLineProfile(){return $('profileSelect')?.value||cfg.activeProfile||'old'}
 function lineStoreKey(){return 'combined_trading_levels_v1_'+activeLineProfile()}
 function persistLines(){try{localStorage.setItem(lineStoreKey(),JSON.stringify(horizontalLines.map(x=>({type:x.type,price:x.price}))))}catch(e){msg('Lines save ન થઈ શકી: browser storage unavailable.')}}
@@ -65,14 +65,14 @@ function clearRenderedLines(){horizontalLines.forEach(x=>{if(x.line&&series)seri
 function drawSavedLines(){
  clearRenderedLines();
  let rows=[];try{rows=JSON.parse(localStorage.getItem(lineStoreKey())||'[]')||[]}catch(e){rows=[]}
- rows=rows.map(x=>({type:(x.type==='SL'||x.type==='TP')?'RISK':x.type,price:Number(x.price)}));
+ rows=rows.map(x=>({type:x.type==='TP'?'TARGET':x.type,price:Number(x.price)}));
  horizontalLines=rows.filter(x=>LINE_COLORS[x.type]&&Number.isFinite(Number(x.price))&&Number(x.price)>0).map(x=>({type:x.type,price:Number(x.price),line:null}));
  persistLines();
- horizontalLines.forEach(x=>{x.line=series.createPriceLine({price:x.price,color:LINE_COLORS[x.type],lineWidth:2,lineStyle:0,axisLabelVisible:true,title:x.type==='ENTRY'?'ENTRY':'BLUE RISK LEVEL'})});
+ horizontalLines.forEach(x=>{x.line=series.createPriceLine({price:x.price,color:LINE_COLORS[x.type],lineWidth:2,lineStyle:0,axisLabelVisible:true,title:x.type==='ENTRY'?'SUPPORT / RESISTANCE':'TARGET'})});
  renderLines();
 }
 function renderLines(){
- $('lineList').innerHTML=horizontalLines.length?horizontalLines.map((x,i)=>'<div class="signal row" style="align-items:center"><span style="color:'+LINE_COLORS[x.type]+'"><b>'+(x.type==='ENTRY'?'ENTRY':'BLUE LEVEL')+'</b> · '+x.price+'</span><button type="button" data-delete-line="'+i+'">Delete</button></div>').join(''):'No trading levels saved for this profile.';
+ $('lineList').innerHTML=horizontalLines.length?horizontalLines.map((x,i)=>'<div class="signal row" style="align-items:center"><span style="color:'+LINE_COLORS[x.type]+'"><b>'+(x.type==='ENTRY'?'BLACK S/R':'GREEN TARGET')+'</b> · '+x.price+'</span><button type="button" data-delete-line="'+i+'">Delete</button></div>').join(''):'No trading levels saved for this profile.';
  $('lineList').querySelectorAll('button[data-delete-line]').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.deleteLine);if(horizontalLines[i].line)series.removePriceLine(horizontalLines[i].line);horizontalLines.splice(i,1);persistLines();renderLines();msg('Trading level deleted.')});
 }
 async function refresh(){try{let d=await api(historicalDaily?'/api/daily-history':'/api/data?mode='+mode+'&timeframe='+timeframe);if(!d||d.ok===false)throw Error(d?.error||'Chart data unavailable. Check index keys and Upstox token.');if(!Array.isArray(d.candles))throw Error(d.error||'Chart API did not return candles. Check Index Setup, instrument keys and Reference Close.');$('chartSubtitle').textContent='Equal-weight combined index · Base '+Number(d.base||cfg.base||25000).toLocaleString('en-IN')+' · '+(historicalDaily?'1-year daily':timeframe===60?'1-hour':timeframe===120?'2-hour':timeframe===240?'4-hour':timeframe+'-minute')+' candles';loadedCandles=d.candles.map(c=>({time:c.t,open:c.o,high:c.h,low:c.l,close:c.c}));series.setData(loadedCandles);drawSavedLines();chart.timeScale().fitContent();$('last').textContent=d.last??'—';$('change').textContent=d.change_pct==null?'—':d.change_pct+'%';$('mode').textContent=(d.mode||mode).toUpperCase()+' / '+(historicalDaily?'1D':timeframe+'M');msg(historicalDaily?'1-year historical daily candles loaded.':'Live candles loaded.')}catch(e){msg(e.message)}}
@@ -105,42 +105,35 @@ async function save(){try{let d=await api('/api/settings',{method:'POST',headers
 async function switchProfile(){try{const id=$('profileSelect').value;let p=profiles[id];if(!p||!Array.isArray(p.indices)||!p.indices.length){initProfiles(cfg);p=profiles[id]}if(!p||!Array.isArray(p.indices)||!p.indices.length)throw Error('Profile data missing. Reload the page and try again.');msg('Switching to '+id+' profile…');const d=await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({base:p.base,indices:p.indices})});cfg=d.settings;cfg.activeProfile=id;localStorage.setItem('combined4_active_profile',id);draw(cfg.indices);historicalDaily=id==='oneYear';$('dailyChart').classList.toggle('active',historicalDaily);$('profileStatus').textContent='Active profile: '+(id==='oneYear'?'Combined 5 Index · 1 Year Historical · Base 25,000':id==='two'?'NIFTY Capital + NIFTY Total Market · Base 15,000':id==='breadth'?'NIFTY Total + Capital + Midcap 150 · Base 15,000':id==='four'?'NIFTY 50 + BANKNIFTY + FINNIFTY + NEXT 50 · Base 25,000':id==='five'?'NIFTY 50 + BANKNIFTY + FINNIFTY + NEXT 50 + Total Market · Base 25,000':id==='eight'?'Combined 6 Index · Base 25,000':'SS6535 + NIFTY Total + NIFTY Capital · Base 10,000');await refresh();if(id==='oneYear'){if(liveSource){liveSource.close();liveSource=null;}}else startLiveStream()}catch(e){msg('Profile switch error: '+e.message)}}
 
 
-// ---------------------------------------------------------------- AI Agent: active Combined Chart only, 25-minute manual-level signals
-let agentTimer=null, agentBusy=false, agentLastDecision="NO_TRADE";
-function agentActiveProfile(){
- const id=cfg.activeProfile||localStorage.getItem('combined4_active_profile')||$('profileSelect').value||'eight';
- const p=profiles[id];
- if(!p||!Array.isArray(p.indices)||!p.indices.length)throw Error("Active Combined Chart profile settings not available. Reload the app.");
- return {id,profile:p};
-}
+// AI Agent monitors all configured Combined Chart profiles
+let agentTimer=null,agentBusy=false;
+const agentSeenSignals=new Set();
 function agentActiveLines(id){
  let rows=[];try{rows=JSON.parse(localStorage.getItem('combined_trading_levels_v1_'+id)||'[]')||[]}catch(e){}
- return rows.map(x=>({type:(x.type==='SL'||x.type==='TP')?'RISK':x.type,price:Number(x.price)})).filter(x=>(x.type==='ENTRY'||x.type==='RISK')&&x.price>0);
+ return rows.map(x=>({type:x.type==='TP'?'TARGET':x.type,price:Number(x.price)})).filter(x=>(x.type==='ENTRY'||x.type==='TARGET')&&x.price>0);
 }
 function agentRender(d){
- const x=d.decision||{};
- const label=x.decision||"NO_TRADE";
- $('agentDecision').textContent=label+" · "+(x.reason||"");
- $('agentDecision').style.borderLeft="5px solid "+(label==="BUY"?"#16865d":label==="SELL"?"#d04444":"#98a2b3");
- $('agentCharts').innerHTML=(x.chart?[x.chart]:[]).map(z=>'<div class="signal"><b>'+z.chart+'</b> · Status: '+(z.status||"—")+' · Signal: '+(z.signal||"NO_TRADE")+'<br>'+ (z.setup||z.message||"")+'<br>Price: '+(z.price??"—")+' · Entry Line: '+(z.entry_line??"—")+'<br>SL: '+(z.stop_loss??"—")+' · TG: '+(z.take_profit??"—")+'</div>').join("");
- if(label!=="NO_TRADE"&&label!==agentLastDecision){$('agentStatus').textContent="નવો "+label+" signal · "+(d.updated||"");if(agentTimer)paperAutoSignal(label,d);}
- if(label==="NO_TRADE")paperAutoLastSignal="NO_TRADE";
- agentLastDecision=label;
+ const x=d.decision||{},charts=x.charts||[];
+ $('agentDecision').textContent=x.reason||x.decision||'NO_TRADE';
+ $('agentDecision').style.borderLeft='5px solid '+(x.decision==='BUY'?'#16865d':x.decision==='SELL'?'#d04444':'#98a2b3');
+ $('agentCharts').innerHTML=charts.map(z=>'<div class="signal"><b>'+z.chart+'</b> · '+(z.status||'—')+' · '+(z.signal||'NO_TRADE')+'<br>'+(z.setup||z.message||'')+'<br>Entry '+(z.price??'—')+' · SL '+(z.stop_loss??'—')+' · Target '+(z.take_profit??'—')+'</div>').join('');
+ for(const s of (x.signals||[])){const k=[s.profile_id,s.signal,s.bar_time].join(':');if(!agentSeenSignals.has(k)){agentSeenSignals.add(k);if(agentTimer)paperAutoSignal(s.signal,s);}}
 }
 async function agentAnalyse(){
  if(agentBusy)return;agentBusy=true;
  try{
-  const active=agentActiveProfile();
-  const d=await api('/api/agent/analyse',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({profile:active.profile,profile_id:active.id,lines:agentActiveLines(active.id)})});
-  agentRender(d);$('agentStatus').textContent="છેલ્લું વિશ્લેષણ: "+d.updated+" · "+(agentTimer?"Automatic monitoring ચાલુ":"Manual analysis");
- }catch(e){$('agentStatus').textContent="Agent error: "+e.message}
+  const ids=['two','five','oneYear','eight'];
+  const payload=ids.filter(id=>profiles[id]?.indices?.length).map(id=>({id,profile:profiles[id],lines:agentActiveLines(id)}));
+  const d=await api('/api/agent/analyse',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({profiles:payload})});
+  agentRender(d);$('agentStatus').textContent='છેલ્લું વિશ્લેષણ: '+d.updated+' · '+(agentTimer?'બધા Combined Chartsનું monitoring ચાલુ':'Manual analysis');
+ }catch(e){$('agentStatus').textContent='Agent error: '+e.message}
  finally{agentBusy=false}
 }
 $('agentManual').onclick=agentAnalyse;
 $('agentAuto').onclick=()=>{
  if(agentTimer){clearInterval(agentTimer);agentTimer=null;$('agentAuto').textContent="Start Automatic Monitoring";$('agentStatus').textContent="Automatic monitoring બંધ.";return;}
- paperAutoLastSignal="NO_TRADE";agentAnalyse();agentTimer=setInterval(agentAnalyse,15000);
- $('agentAuto').textContent="Stop Automatic Monitoring";$('agentStatus').textContent="Automatic monitoring ચાલુ · દર 15 સેકન્ડે હાલનો Combined Chart તપાસશે · App ખુલ્લી હોવી જરૂરી.";
+ agentAnalyse();agentTimer=setInterval(agentAnalyse,15000);
+ $('agentAuto').textContent="Stop Automatic Monitoring";$('agentStatus').textContent="Automatic monitoring ચાલુ · દર 15 સેકન્ડે બધા Combined Charts તપાસશે · App ખુલ્લી હોવી જરૂરી.";
 };
 
 $('refresh').onclick=refresh;$('profileSelect').onchange=()=>{const id=$('profileSelect').value;const p=profiles[id];if(p&&Array.isArray(p.indices))draw(p.indices);$('profileStatus').textContent='પસંદ કરેલી profileના fields દેખાડ્યા છે. Key/Reference Close ચકાસી Save કરો, પછી Switch chart દબાવો.'};
@@ -153,40 +146,34 @@ document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement
 const PAPER_START=100000, PAPER_KEY='index_options_paper_trades_v2';
 let paperRows=[],paperExpiry='',paperLot=0,paperChain=null,paperTimer=null,paperSymbol='SENSEX';
 function paperLoadState(){try{paperRows=JSON.parse(localStorage.getItem(PAPER_KEY)||'[]')||[]}catch(e){paperRows=[]}paperRender()}
-let paperAutoLastSignal="NO_TRADE",paperAutoBusy=false;
-async function paperAutoSignal(direction,agentData){
- if(paperAutoBusy||paperAutoLastSignal===direction)return;
- paperAutoBusy=true;paperAutoLastSignal=direction;
- const type=direction==="BUY"?"CE":"PE";
- const specs=[{symbol:"NIFTY",mode:"WEEKLY"},{symbol:"NIFTY",mode:"MONTHLY"},{symbol:"SENSEX",mode:"WEEKLY"},{symbol:"BANKNIFTY",mode:"MONTHLY"}];
+let paperAutoBusy=false;
+async function paperAutoSignal(direction,signal){
+ if(paperAutoBusy)return;paperAutoBusy=true;
+ const type=direction==='BUY'?'CE':'PE';
+ const specs=[{symbol:'NIFTY',mode:'WEEKLY'},{symbol:'NIFTY',mode:'MONTHLY'},{symbol:'BANKNIFTY',mode:'MONTHLY'},{symbol:'SENSEX',mode:'WEEKLY'}];
  const made=[],failed=[];
- try{
-  for(const spec of specs){
-   try{
-    const ed=await api('/api/paper/expiries?symbol='+encodeURIComponent(spec.symbol));
-    const dates=(ed.expiries||[]).slice().sort();
-    if(!dates.length)throw Error("Expiry ઉપલબ્ધ નથી");
-    const monthlyDates=dates.filter((v,i)=>{const ym=v.slice(0,7);return !dates.some(w=>w.slice(0,7)===ym&&w>v)});
-    let expiry;
-    const today=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});if(spec.mode==="MONTHLY")expiry=monthlyDates.find(x=>x>=today);
-    else expiry=dates.find(x=>!monthlyDates.includes(x));
-    if(!expiry)throw Error(spec.mode+" expiry ઉપલબ્ધ નથી");
-    const cd=await api('/api/paper/chain?symbol='+encodeURIComponent(spec.symbol)+'&expiry='+encodeURIComponent(expiry));
-    const rows=(cd.rows||[]).filter(x=>x.strike!=null&&(type==="CE"?x.ce?.key:x.pe?.key));
-    if(!rows.length)throw Error("Option chain ખાલી");
-    const spot=Number(rows.find(x=>Number(x.spot)>0)?.spot||0);
-    const row=rows.reduce((best,x)=>Math.abs(Number(x.strike)-spot)<Math.abs(Number(best.strike)-spot)?x:best,rows[0]);
-    const side=type==="CE"?row.ce:row.pe,entry=Number(side?.ltp),qty=Number(ed.lot_size||0);
-    if(!(entry>0)||!(qty>0))throw Error("Premium અથવા lot size મળ્યા નથી");
-    if(paperRows.some(x=>x.status==="OPEN"&&x.autoSignal===direction&&x.symbol===spec.symbol&&x.expiry===expiry&&x.type===type&&Number(x.strike)===Number(row.strike)))throw Error("આ signalનું trade પહેલેથી open છે");
-    const cost=entry*qty;
-    if(cost>paperCash())throw Error("₹1,00,000 virtual capitalમાં પૂરતી રકમ નથી");
-    paperRows.push({id:Date.now().toString()+spec.symbol, symbol:spec.symbol, expiry, expiryMode:spec.mode, type, strike:Number(row.strike), key:side.key, entry, ltp:entry, qty, sl:0, target:0, status:"OPEN", autoSignal:direction, openedAt:new Date().toISOString()});
-    made.push(spec.symbol+" "+spec.mode+" "+type+" ATM "+row.strike);
-   }catch(e){failed.push(spec.symbol+" "+spec.mode+": "+e.message)}
-  }
-  paperSaveState();
-  $('paperAutoStatus').textContent="Auto Paper "+direction+" · "+made.length+"/4 entries · "+made.join(" | ")+(failed.length?" · સમસ્યા: "+failed.join(" | "):"");
+ try{for(const spec of specs){try{
+  const ed=await api('/api/paper/expiries?symbol='+spec.symbol),dates=(ed.expiries||[]).slice().sort();
+  if(!dates.length)throw Error('Expiry unavailable');
+  const monthly=dates.filter(v=>!dates.some(w=>w.slice(0,7)===v.slice(0,7)&&w>v));
+  const today=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});
+  const expiry=spec.mode==='MONTHLY'?monthly.find(v=>v>=today):dates.find(v=>v>=today&&!monthly.includes(v));
+  if(!expiry)throw Error(spec.mode+' expiry unavailable');
+  const cd=await api('/api/paper/chain?symbol='+spec.symbol+'&expiry='+expiry);
+  const rows=(cd.rows||[]).filter(x=>x.strike!=null&&(type==='CE'?x.ce?.key:x.pe?.key));
+  const spot=Number(rows.find(x=>Number(x.spot)>0)?.spot||0);
+  const itm=rows.filter(x=>type==='CE'?Number(x.strike)<spot:Number(x.strike)>spot);
+  if(!itm.length)throw Error('ITM strike unavailable');
+  const row=itm.reduce((best,x)=>Math.abs(Number(x.strike)-spot)<Math.abs(Number(best.strike)-spot)?x:best,itm[0]);
+  const side=type==='CE'?row.ce:row.pe,entry=Number(side?.ltp),qty=Number(ed.lot_size||0);
+  if(!(entry>0)||!(qty>0))throw Error('Premium/lot size unavailable');
+  if(entry*qty>paperCash())throw Error('Virtual capital insufficient');
+  const id=[signal.profile_id,signal.bar_time,spec.symbol,spec.mode,direction].join('_');
+  if(paperRows.some(t=>t.id===id))throw Error('Duplicate signal');
+  paperRows.push({id,symbol:spec.symbol,expiry,expiryMode:spec.mode,type,strike:Number(row.strike),key:side.key,entry,ltp:entry,qty,sl:0,target:0,status:'OPEN',autoSignal:direction,sourceProfile:signal.profile_id,sourceEntry:Number(signal.price),underlyingSL:Number(signal.stop_loss),underlyingTarget:Number(signal.take_profit),openedAt:new Date().toISOString()});
+  made.push(spec.symbol+' '+spec.mode+' '+type+' ITM '+row.strike);
+ }catch(e){failed.push(spec.symbol+' '+spec.mode+': '+e.message)}} 
+ paperSaveState();$('paperAutoStatus').textContent='Auto Paper '+direction+' · '+signal.profile_id+' · '+made.length+'/4 entries · '+made.join(' | ')+(failed.length?' · '+failed.join(' | '):'');
  }finally{paperAutoBusy=false;}
 }
 
@@ -266,7 +253,7 @@ paperLoadState();
 $('saveToken').onclick=async()=>{try{await api('/api/token',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:$('token').value.trim()})});$('token').value='';msg('Token connected in server memory.')}catch(e){msg(e.message)}};
 $('clearToken').onclick=()=>api('/api/token',{method:'DELETE'}).then(()=>msg('Token cleared')).catch(e=>msg(e.message));
 $('saveSettings').onclick=save;$('switchProfile').onclick=switchProfile;
-$('addHorizontalLine').onclick=()=>{const price=Number($('linePrice').value),type=$('lineType').value;if(!Number.isFinite(price)||price<=0){msg('Valid price level દાખલ કરો.');return}const count=horizontalLines.filter(x=>x.type===type).length;if((type==='ENTRY'&&count>=1)||(type==='RISK'&&count>=2)){msg(type==='ENTRY'?'એક જ Black Entry Line રાખો.':'માત્ર બે Blue Lines રાખો: એક SL અને એક TG. જૂની Line Delete કરીને નવી ઉમેરો.');return}const line=series.createPriceLine({price,color:LINE_COLORS[type],lineWidth:2,lineStyle:0,axisLabelVisible:true,title:type==='ENTRY'?'ENTRY':'BLUE RISK LEVEL'});horizontalLines.push({type,price,line});persistLines();$('linePrice').value='';renderLines();msg((type==='ENTRY'?'ENTRY':'BLUE RISK')+' line saved for '+activeLineProfile()+' profile.');};
+$('addHorizontalLine').onclick=()=>{const price=Number($('linePrice').value),type=$('lineType').value;if(!Number.isFinite(price)||price<=0){msg('Valid price level દાખલ કરો.');return}const count=horizontalLines.filter(x=>x.type===type).length;if(count>=10){msg('આ profileમાં વધુમાં વધુ 10 lines રાખી શકાય.');return}const line=series.createPriceLine({price,color:LINE_COLORS[type],lineWidth:2,lineStyle:0,axisLabelVisible:true,title:type==='ENTRY'?'SUPPORT / RESISTANCE':'TARGET'});horizontalLines.push({type,price,line});persistLines();$('linePrice').value='';renderLines();msg((type==='ENTRY'?'BLACK SUPPORT/RESISTANCE':'GREEN TARGET')+' line saved for '+activeLineProfile()+' profile.');};
 $('findKeys').onclick=async()=>{let names=values().map(x=>x.name),out='';for(let i=0;i<names.length;i++){try{let d=await api('/api/search?q='+encodeURIComponent(names[i]));out+='<div class="signal"><b>'+names[i]+'</b><br>'+(d.results||[]).map(x=>'<button onclick="choose('+i+',\''+x.key+'\')">'+x.name+' · '+x.key+'</button>').join(' ')+'</div>'}catch(e){out+='<div class="signal">'+names[i]+': '+e.message+'</div>'}}$('searchResults').innerHTML=out};
 window.choose=(i,k)=>{let e=$('indices').querySelector('input[data-i="'+i+'"][data-k="key"]');if(e)e.value=k};
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;$('install').hidden=false});$('install').onclick=()=>installPrompt?.prompt();
