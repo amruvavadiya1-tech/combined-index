@@ -327,52 +327,24 @@ def search():
 
 
 
-# ---------------------------------------------------------------- Active Combined Chart 25-minute manual-level strategy analysis
-AGENT_CACHE = {"key": None, "at": 0, "value": None}
-
+# ---------------------------------------------------------------- AI Agent disabled until new user-defined rules are installed
 @app.post("/api/agent/analyse")
 def agent_analyse():
-    if not STATE["token"]:
-        return jsonify(ok=False, error="AI Agent માટે Upstox token જોડો."), 401
-    payload = request.get_json(silent=True) or {}
-    profile = payload.get("profile")
-    raw_lines = payload.get("lines")
-    if not isinstance(profile, dict):
-        return jsonify(ok=False, error="હાલના Combined Chartની profile settings મોકલો."), 400
-    if not isinstance(raw_lines, list):
-        return jsonify(ok=False, error="હાલના Combined Chartની Entry અને Blue lines મોકલો."), 400
-    try:
-        cfg = clean_cfg(profile)
-        valid_lines = []
-        for line in raw_lines:
-            if line.get("type") in ("ENTRY", "RISK"):
-                price = float(line.get("price", 0))
-                if price > 0:
-                    valid_lines.append({"type": line["type"], "price": price})
-        cache_key = json.dumps({"profile": cfg, "lines": valid_lines}, sort_keys=True)
-        if AGENT_CACHE["key"] == cache_key and time.time() - AGENT_CACHE["at"] < 8:
-            return jsonify(AGENT_CACHE["value"])
-        from agent_engine import analyse_chart
-        one_minute = combine(live_frames(cfg), cfg)
-        candles_df = resample(one_minute, 25)
-        candles = [{"t": int(pd.Timestamp(t).timestamp()), "o": float(x.open),
-                    "h": float(x.high), "l": float(x.low), "c": float(x.close)}
-                   for t, x in candles_df.iterrows()]
-        result = analyse_chart("Active Combined Chart", candles, valid_lines)
-        decision = {"decision": result.get("signal", "NO_TRADE"),
-                    "reason": result.get("setup") or result.get("message", ""),
-                    "chart": result,
-                    "stop_loss": result.get("stop_loss"),
-                    "take_profit": result.get("take_profit")}
-        response = {"ok": True, "decision": decision,
-                    "updated": pd.Timestamp.now(tz="Asia/Kolkata").strftime("%H:%M:%S"),
-                    "timeframe": "25M", "profile_id": payload.get("profile_id")}
-        AGENT_CACHE.update({"key": cache_key, "at": time.time(), "value": response})
-        return jsonify(response)
-    except (TokenError, DataError, ValueError) as e:
-        return jsonify(ok=False, error=str(e)), 400
-    except Exception as e:
-        return jsonify(ok=False, error=f"AI Agent analysis error: {str(e)[:180]}"), 500
+    return jsonify(
+        ok=True,
+        updated=pd.Timestamp.now(tz="Asia/Kolkata").strftime("%H:%M:%S"),
+        timeframe=None,
+        decision={
+            "decision": "NO_TRADE",
+            "reason": "જૂના બધા Trading Rules દૂર કરવામાં આવ્યા છે. નવા Rules હજી સેટ થયા નથી.",
+            "chart": {
+                "chart": "Active Combined Chart",
+                "status": "RULES_NOT_CONFIGURED",
+                "signal": "NO_TRADE",
+                "message": "AI Agent નવા Rules મળ્યા પછી જ સક્રિય થશે."
+            }
+        }
+    )
 
 
 # ---------------------------------------------------------------- Options paper-trading market data (read-only; no order placement)
