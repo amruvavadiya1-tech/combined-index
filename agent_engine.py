@@ -38,26 +38,26 @@ def analyse_chart(name: str, candles: list[dict[str, Any]], lines: list[dict[str
         return {"chart": name, "status": "WAITING_PREVIOUS", "signal": "NO_TRADE",
                 "current_price": current_price, "message": "Previous 25-minute candle ઉપલબ્ધ નથી."}
     prior = previous[-1]
-    touched = [level for level in black if float(prior["l"]) <= level <= float(prior["h"])]
-    if touched:
-        level = touched[0]
-        price = current_price
-        if float(current["h"]) > float(prior["h"]) and float(prior["c"]) >= level:
-            sl = price - 100.0
-            targets = [x for x in green if x > price]
-            target = min(targets) if targets else None
-            if target is not None:
-                return {"chart": name, "status": "SIGNAL", "signal": "BUY",
-                        "setup": "Black Support touch · current 25-minute candle breaks previous candle High",
-                        "price": price, "entry_line": level, "stop_loss": sl,
-                        "take_profit": target, "bar_time": current["t"], "current_price": price}
-        if float(current["l"]) < float(prior["l"]) and float(prior["c"]) <= level:
-            sl = price + 100.0
-            targets = [x for x in green if x < price]
+    price = current_price
+    for level in black:
+        # Price approaches the black line from below and touches it: buy PE.
+        if float(prior["c"]) < level and float(current["h"]) >= level:
+            sl = level + 100.0
+            targets = [x for x in green if x < level]
             target = max(targets) if targets else None
             if target is not None:
                 return {"chart": name, "status": "SIGNAL", "signal": "SELL",
-                        "setup": "Black Resistance touch · current 25-minute candle breaks previous candle Low",
-                        "price": price, "entry_line": level, "stop_loss": sl,
+                        "setup": "Price moved up from below and touched Black Line · BUY ITM PE",
+                        "price": level, "entry_line": level, "stop_loss": sl,
                         "take_profit": target, "bar_time": current["t"], "current_price": price}
-    return {"chart": name, "status": "MONITORING", "signal": "NO_TRADE", "current_price": current_price, "message": "Black line touch અને previous candle High/Low breakની રાહમાં."}
+        # Price approaches the black line from above and touches it: buy CE.
+        if float(prior["c"]) > level and float(current["l"]) <= level:
+            sl = level - 100.0
+            targets = [x for x in green if x > level]
+            target = min(targets) if targets else None
+            if target is not None:
+                return {"chart": name, "status": "SIGNAL", "signal": "BUY",
+                        "setup": "Price moved down from above and touched Black Line · BUY ITM CE",
+                        "price": level, "entry_line": level, "stop_loss": sl,
+                        "take_profit": target, "bar_time": current["t"], "current_price": price}
+    return {"chart": name, "status": "MONITORING", "signal": "NO_TRADE", "current_price": current_price, "message": "ભાવ Black Lineને કઈ દિશાથી touch કરે છે તેની રાહમાં."}
