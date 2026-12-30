@@ -15,7 +15,7 @@ def analyse_chart(name: str, candles: list[dict[str, Any]], lines: list[dict[str
     market_close = pd.Timestamp("15:30").time()
     if now.weekday() >= 5 or now.time() < market_open or now.time() >= market_close:
         return {"chart": name, "status": "MARKET_CLOSED", "signal": "NO_TRADE",
-                "message": "નવી Entry માત્ર trading day પર 09:24 થી 15:30 વચ્ચે જ માન્ય છે."}
+                "message": "નવી Entry માત્ર trading day પર 09:20 થી 15:30 વચ્ચે જ માન્ય છે."}
     today = now.date()
     todays = [x for x in candles
               if pd.Timestamp.fromtimestamp(int(x["t"]), tz="Asia/Kolkata").date() == today]
