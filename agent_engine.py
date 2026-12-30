@@ -24,20 +24,20 @@ def analyse_chart(name: str, candles: list[dict[str, Any]], lines: list[dict[str
                 "message": "આજે બનેલી 25-minute candle ઉપલબ્ધ નથી; નવી Entry નહીં."}
     current = todays[-1]
     current_start = pd.Timestamp.fromtimestamp(int(current["t"]), tz="Asia/Kolkata").tz_localize(None)
-    if now < current_start or now >= current_start + pd.Timedelta(minutes=25):
-        return {"chart": name, "status": "WAITING_CANDLE", "signal": "NO_TRADE",
-                "current_price": float(current["c"]), "message": "ચાલુ 25-minute candleની રાહમાં."}
     previous = [x for x in candles if int(x["t"]) < int(current["t"])]
-    if not previous:
-        return {"chart": name, "status": "WAITING_PREVIOUS", "signal": "NO_TRADE",
-                "current_price": float(current["c"]), "message": "Previous 25-minute candle ઉપલબ્ધ નથી."}
-    prior = previous[-1]
     current_price = float(current["c"])
     green_touch = [x for x in green if float(current["l"]) <= x <= float(current["h"])]
     if green_touch:
         return {"chart": name, "status": "GREEN_TARGET_TOUCHED", "signal": "NO_TRADE",
                 "current_price": current_price, "green_line_hit": True,
                 "green_line": green_touch[0], "message": "લીલી Target line touch થઈ."}
+    if now < current_start or now >= current_start + pd.Timedelta(minutes=25):
+        return {"chart": name, "status": "WAITING_CANDLE", "signal": "NO_TRADE",
+                "current_price": current_price, "message": "ચાલુ 25-minute candleની રાહમાં."}
+    if not previous:
+        return {"chart": name, "status": "WAITING_PREVIOUS", "signal": "NO_TRADE",
+                "current_price": current_price, "message": "Previous 25-minute candle ઉપલબ્ધ નથી."}
+    prior = previous[-1]
     touched = [level for level in black if float(prior["l"]) <= level <= float(prior["h"])]
     if touched:
         level = touched[0]
@@ -60,4 +60,4 @@ def analyse_chart(name: str, candles: list[dict[str, Any]], lines: list[dict[str
                         "setup": "Black Resistance touch · current 25-minute candle breaks previous candle Low",
                         "price": price, "entry_line": level, "stop_loss": sl,
                         "take_profit": target, "bar_time": current["t"], "current_price": price}
-    return {"chart": name, "status": "MONITORING", "signal": "NO_TRADE", "current_price": float(closed[-1]["c"]), "message": "Support/Resistance reaction અને breakની રાહમાં."}
+    return {"chart": name, "status": "MONITORING", "signal": "NO_TRADE", "current_price": current_price, "message": "Black line touch અને previous candle High/Low breakની રાહમાં."}
