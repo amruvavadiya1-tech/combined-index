@@ -3,7 +3,7 @@ from typing import Any
 import pandas as pd
 
 
-def analyse_chart(name: str, candles: list[dict[str, Any]], lines: list[dict[str, Any]]) -> dict[str, Any]:
+def analyse_chart(name: str, candles: list[dict[str, Any]], lines: list[dict[str, Any]], live_price: float | None = None) -> dict[str, Any]:
     if len(candles) < 2:
         return {"chart": name, "status": "WAITING_DATA", "signal": "NO_TRADE", "message": "બે 15-minute candles જરૂરી છે."}
     black = [float(x["price"]) for x in lines if x.get("type") in ("ENTRY", "BLACK", "SUPPORT_RESISTANCE")]
@@ -22,12 +22,14 @@ def analyse_chart(name: str, candles: list[dict[str, Any]], lines: list[dict[str
     if now >= current_start + pd.Timedelta(minutes=15):
         return {"chart": name, "status": "WAITING_CANDLE", "signal": "NO_TRADE", "message": "ચાલુ 15-minute candle ઉપલબ્ધ નથી."}
 
-    # Current price is the latest available close in the combined intraday data.
-    # Entry confirmation compares this price—not the running candle's high/low—
-    # against the previous completed 15-minute candle's high/low.
+    # Entry confirmation must use the latest fresh Upstox WebSocket LTP.
+    # Never fall back to the 1-minute candle close: that would delay entry.
+    if live_price is None or live_price <= 0:
+        return {"chart": name, "status": "LIVE_DATA_WAITING", "signal": "NO_TRADE",
+                "message": "Upstox WebSocket live LTPની રાહમાં; live price વગર Entry નહીં."}
     hi, lo = float(current["h"]), float(current["l"])
     prev_hi, prev_lo = float(previous["h"]), float(previous["l"])
-    current_price = float(current["c"])
+    current_price = float(live_price)
 
     green_hit = [x for x in green if lo <= x <= hi]
     if green_hit:
