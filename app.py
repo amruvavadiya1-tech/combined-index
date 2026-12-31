@@ -20,7 +20,7 @@ app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
 APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
 SETTINGS_PATH = os.environ.get("SETTINGS_PATH", "settings.json")
 API = "https://api.upstox.com"
-STATE = {"token": os.environ.get("UPSTOX_ACCESS_TOKEN", "").strip(), "cache": {}, "fails": {}, "live_prices": {}, "live": {"connected": False, "price": None, "change_pct": None, "ts": None, "error": "Starting stream", "received": [], "tick_count": 0}}
+STATE = {"token": os.environ.get("UPSTOX_ACCESS_TOKEN", "").strip(), "cache": {}, "fails": {}, "live_prices": {}, "live_price_ts": {}, "agent_stream_keys": [], "live": {"connected": False, "price": None, "change_pct": None, "ts": None, "error": "Starting stream", "received": [], "tick_count": 0}}
 STREAM_LOCK = threading.Lock()
 STREAM_STOP = None
 STREAM_SOCKET = None
@@ -141,8 +141,8 @@ def _stream_worker(stop_event):
     global STREAM_SOCKET
     while not stop_event.is_set():
         token = STATE['token']; cfg = load_cfg()
-        keys = [x['key'] for x in cfg['indices'] if x.get('key')]
-        if not token or len(keys) != len(cfg['indices']) or len(keys) not in (2, 3, 4, 5, 7, 8):
+        keys = STATE.get('agent_stream_keys') or [x['key'] for x in cfg['indices'] if x.get('key')]
+        if not token or not keys:
             STATE['live'].update({'connected': False, 'error': 'Token or instrument keys missing'})
             stop_event.wait(3); continue
         try:
@@ -175,6 +175,7 @@ def _stream_worker(stop_event):
                         ltpc = _extract_ltpc(feed)
                         if ltpc and ltpc.ltp > 0:
                             STATE['live_prices'][key] = float(ltpc.ltp)
+                            STATE['live_price_ts'][key] = time.time()
                             STATE['live']['tick_count'] = STATE['live'].get('tick_count', 0) + 1
                             STATE['live']['received'] = list(STATE['live_prices'].keys())
                             STATE['live']['ts'] = time.time()
@@ -330,6 +331,32 @@ def search():
 # ---------------------------------------------------------------- AI Agent: all configured Combined Chart profiles
 from agent_engine import analyse_chart
 
+@app.post("/api/agent/stream-config")
+def agent_stream_config():
+    """Subscribe the shared Upstox WebSocket to every instrument used by Agent profiles."""
+    if not STATE["token"]:
+        return jsonify(ok=False, error="Pehla Upstox token connect karo.", code="token"), 401
+    payload = request.get_json(silent=True) or {}
+    profiles = payload.get("profiles") or []
+    keys = []
+    try:
+        for item in profiles:
+            cfg = clean_cfg(item.get("profile") or {})
+            keys.extend(x["key"] for x in cfg["indices"] if x.get("key"))
+        keys = list(dict.fromkeys(keys))
+        if not keys:
+            raise ValueError("AI Agent profiles ma instrument keys nathi.")
+        if len(keys) > 40:
+            raise ValueError("AI Agent mate 40 thi vadhu unique instrument keys support nathi.")
+    except Exception as exc:
+        return jsonify(ok=False, error=str(exc)), 400
+    if set(keys) != set(STATE.get("agent_stream_keys") or []):
+        STATE["agent_stream_keys"] = keys
+        STATE["live_price_ts"] = {}
+        restart_market_stream()
+    return jsonify(ok=True, subscribed=len(keys), message="Upstox live LTP subscription configured.")
+
+
 @app.post("/api/agent/analyse")
 def agent_analyse():
     payload = request.get_json(silent=True) or {}
@@ -344,7 +371,21 @@ def agent_analyse():
             candles_df = resample(combined, 15)
             candles = [{"t": int(pd.Timestamp(t).tz_localize("Asia/Kolkata").timestamp()), "o": float(r.open), "h": float(r.high),
                         "l": float(r.low), "c": float(r.close)} for t, r in candles_df.iterrows()]
-            result = analyse_chart(profile_id, candles, item.get("lines") or [])
+            keys = [x["key"] for x in cfg["indices"]]
+            now_ts = time.time()
+            fresh = all(
+                key in STATE["live_prices"] and
+                now_ts - STATE.get("live_price_ts", {}).get(key, 0) <= 10
+                for key in keys
+            )
+            live_price = None
+            if fresh:
+                live_price = sum(
+                    STATE["live_prices"][x["key"]] / x["ref"] * cfg["base"] / len(cfg["indices"])
+                    for x in cfg["indices"]
+                )
+            result = analyse_chart(profile_id, candles, item.get("lines") or [], live_price=live_price)
+            result["live_price_connected"] = bool(fresh)
             result["profile_id"] = profile_id
             results.append(result)
         except Exception as exc:
