@@ -464,8 +464,8 @@ def data():
     cfg = load_cfg()
     if not live_allowed():
         return jsonify(ok=False, error="Live mode mate server par APP_PASSWORD set karo.", code="config")
-    timeframe = request.args.get("timeframe", "25")
-    if timeframe not in {"5", "6", "15", "25", "60", "120", "240"}: timeframe = "25"
+    timeframe = request.args.get("timeframe", "15")
+    if timeframe not in {"5", "6", "15", "60", "120", "240"}: timeframe = "15"
     timeframe = int(timeframe)
     ck = (mode, timeframe, STATE["token"][-6:])
     hit = STATE["cache"].get(ck)
