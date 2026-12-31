@@ -11,9 +11,9 @@
 
 <div class="panel" id="agentPanel">
  <b>AI AGENT · ACTIVE COMBINED CHART</b>
- <p class="muted">25-minute Black Line touch direction: ભાવ ઉપરથી નીચે આવી touch કરે = BUY ITM CE · ભાવ નીચેથી ઉપર જઈ touch કરે = BUY ITM PE · 09:20 પછી જ Entry · કોઈપણ Combined Chartની લીલી Target line touch થાય તો બધા Auto Paper Trades એકસાથે Exit થશે.</p>
+ <p class="muted">FREE AI AGENT · બધા જૂના Fixed Trading Rules દૂર કરેલા છે. હવે કોઈ automatic BUY/SELL, fixed Stop Loss, Target અથવા Auto Paper Entry નહીં. Free-form AI analysis માટે AI model connection જરૂરી છે.</p>
  <div class="row"><button id="agentManual" type="button">Manual Analysis</button><button id="agentAuto" type="button">Start Automatic Monitoring</button></div>
- <p class="muted" id="agentStatus">જૂના Rules દૂર કરેલા છે · નવા Rulesની રાહમાં · હાલ NO TRADE.</p>
+ <p class="muted" id="agentStatus">Free AI Agent · જૂના બધા Trading Rules દૂર કરેલા છે.</p>
  <div id="agentDecision" class="signal">હજુ કોઈ વિશ્લેષણ થયું નથી.</div>
  <div id="agentCharts"></div>
 </div>
@@ -123,8 +123,7 @@ async function agentRender(d){
  $('agentDecision').textContent=x.reason||x.decision||'NO_TRADE';
  $('agentDecision').style.borderLeft='5px solid '+(x.decision==='BUY'?'#16865d':x.decision==='SELL'?'#d04444':'#98a2b3');
  $('agentCharts').innerHTML=charts.map(z=>'<div class="signal"><b>'+z.chart+'</b> · '+(z.status||'—')+' · '+(z.signal||'NO_TRADE')+'<br>'+(z.setup||z.message||'')+'<br>Entry '+(z.price??'—')+' · SL '+(z.stop_loss??'—')+' · Target '+(z.take_profit??'—')+'</div>').join('')+errors.map(z=>'<div class="signal" style="border-left:4px solid #d04444"><b>'+z.profile_id+' ERROR</b><br>'+z.message+'</div>').join('');
- paperUpdateAutoTrades(charts);
- for(const s of (x.signals||[])){const k=[s.profile_id,s.signal,s.bar_time].join(':');if(!agentSeenSignals.has(k)){agentSeenSignals.add(k);if(agentTimer)await paperAutoSignal(s.signal,s);}}
+ // Automatic paper trading removed from the Free AI Agent.
 }
 async function agentAnalyse(){
  if(agentBusy)return;agentBusy=true;
@@ -133,7 +132,7 @@ async function agentAnalyse(){
   const payload=ids.filter(id=>profiles[id]?.indices?.length).map(id=>({id,profile:profiles[id],lines:agentActiveLines(id)}));
   if(!payload.length)throw Error('કોઈ Combined Chart profile load નથી. પહેલાં Switch chart કરો.');
   const d=await api('/api/agent/analyse',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({profiles:payload})});
-  await agentRender(d);$('agentStatus').textContent='છેલ્લું વિશ્લેષણ: '+d.updated+' · '+(agentTimer?'બધા Combined Chartsનું monitoring ચાલુ':'Manual analysis');
+  await agentRender(d);$('agentStatus').textContent='છેલ્લું વિશ્લેષણ: '+d.updated+' · '+(agentTimer?'બધા Combined Chartsનું data monitoring ચાલુ':'Manual analysis');
  }catch(e){$('agentStatus').textContent='Agent error: '+e.message}
  finally{agentBusy=false}
 }
@@ -141,7 +140,7 @@ $('agentManual').onclick=agentAnalyse;
 $('agentAuto').onclick=()=>{
  if(agentTimer){clearInterval(agentTimer);agentTimer=null;$('agentAuto').textContent="Start Automatic Monitoring";$('agentStatus').textContent="Automatic monitoring બંધ.";return;}
  agentAnalyse();agentTimer=setInterval(agentAnalyse,15000);
- $('agentAuto').textContent="Stop Automatic Monitoring";$('agentStatus').textContent="Automatic monitoring ચાલુ · દર 15 સેકન્ડે બધા Combined Charts તપાસશે · App ખુલ્લી હોવી જરૂરી.";
+ $('agentAuto').textContent="Stop Automatic Monitoring";$('agentStatus').textContent="Automatic monitoring ચાલુ · દર 15 સેકન્ડે બધા Combined Chartsનું data refresh કરશે · App ખુલ્લી હોવી જરૂરી.";
 };
 
 $('refresh').onclick=refresh;$('profileSelect').onchange=()=>{const id=$('profileSelect').value;const p=profiles[id];if(p&&Array.isArray(p.indices))draw(p.indices);$('profileStatus').textContent='પસંદ કરેલી profileના fields દેખાડ્યા છે. Key/Reference Close ચકાસી Save કરો, પછી Switch chart દબાવો.'};
