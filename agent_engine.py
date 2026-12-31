@@ -5,7 +5,7 @@ import pandas as pd
 
 def analyse_chart(name: str, candles: list[dict[str, Any]], lines: list[dict[str, Any]]) -> dict[str, Any]:
     if len(candles) < 2:
-        return {"chart": name, "status": "WAITING_DATA", "signal": "NO_TRADE", "message": "બે 25-minute candles જરૂરી છે."}
+        return {"chart": name, "status": "WAITING_DATA", "signal": "NO_TRADE", "message": "બે 15-minute candles જરૂરી છે."}
     black = [float(x["price"]) for x in lines if x.get("type") in ("ENTRY", "BLACK", "SUPPORT_RESISTANCE")]
     green = [float(x["price"]) for x in lines if x.get("type") in ("TARGET", "GREEN")]
     if not black or not green:
@@ -16,11 +16,11 @@ def analyse_chart(name: str, candles: list[dict[str, Any]], lines: list[dict[str
     today = now.date()
     todays = [x for x in candles if pd.Timestamp.fromtimestamp(int(x["t"]), tz="Asia/Kolkata").date() == today]
     if len(todays) < 2:
-        return {"chart": name, "status": "WAITING_DATA", "signal": "NO_TRADE", "message": "આજની બે 25-minute candles ઉપલબ્ધ નથી."}
+        return {"chart": name, "status": "WAITING_DATA", "signal": "NO_TRADE", "message": "આજની બે 15-minute candles ઉપલબ્ધ નથી."}
     current, previous = todays[-1], todays[-2]
     current_start = pd.Timestamp.fromtimestamp(int(current["t"]), tz="Asia/Kolkata")
-    if now >= current_start + pd.Timedelta(minutes=25):
-        return {"chart": name, "status": "WAITING_CANDLE", "signal": "NO_TRADE", "message": "ચાલુ 25-minute candle ઉપલબ્ધ નથી."}
+    if now >= current_start + pd.Timedelta(minutes=15):
+        return {"chart": name, "status": "WAITING_CANDLE", "signal": "NO_TRADE", "message": "ચાલુ 15-minute candle ઉપલબ્ધ નથી."}
     hi, lo = float(current["h"]), float(current["l"])
     prev_hi, prev_lo = float(previous["h"]), float(previous["l"])
     price = float(current["c"])
@@ -34,14 +34,14 @@ def analyse_chart(name: str, candles: list[dict[str, Any]], lines: list[dict[str
         # Downward approach from above + touch + running candle breaks previous candle high => CE.
         if prior_close > level and lo <= level and hi > prev_hi:
             return {"chart": name, "status": "SIGNAL", "signal": "BUY",
-                    "setup": "Black Line ઉપરથી નીચે touch + running candle previous candle HIGH breakout · BUY ITM CE",
+                    "setup": "Black Line ઉપરથી નીચે touch + running candle previous candle HIGH breakout · BUY ATM CE",
                     "price": level, "entry_line": level, "stop_loss": level - 100.0,
                     "take_profit": next((x for x in sorted(green) if x > level), None),
                     "bar_time": current["t"], "current_price": price}
         # Upward approach from below + touch + running candle breaks previous candle low => PE.
         if prior_close < level and hi >= level and lo < prev_lo:
             return {"chart": name, "status": "SIGNAL", "signal": "SELL",
-                    "setup": "Black Line નીચેથી ઉપર touch + running candle previous candle LOW breakdown · BUY ITM PE",
+                    "setup": "Black Line નીચેથી ઉપર touch + running candle previous candle LOW breakdown · BUY ATM PE",
                     "price": level, "entry_line": level, "stop_loss": level + 100.0,
                     "take_profit": next((x for x in sorted(green, reverse=True) if x < level), None),
                     "bar_time": current["t"], "current_price": price}
