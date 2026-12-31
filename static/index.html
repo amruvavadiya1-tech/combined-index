@@ -41,20 +41,21 @@ function startLiveStream(){
  liveSource.onerror=()=>msg('WebSocket reconnecting…');
 }
 function applyLiveTick(d){
+ const price=Number(d.price);if(!Number.isFinite(price))return;
+ $('last').textContent=price.toFixed(2);
+ $('change').textContent=(Number(d.change_pct)>=0?'+':'')+Number(d.change_pct).toFixed(2)+'%';
+ $('mode').textContent=historicalDaily?'LIVE TICK / 1Y DAILY':'LIVE / '+(timeframe===60?'1H':timeframe===120?'2H':timeframe===240?'4H':timeframe+'M');
+ if(historicalDaily||!loadedCandles.length)return;
  const now=Number(d.ts||Date.now()/1000),ist=new Date((now+19800)*1000);
  const mins=ist.getUTCHours()*60+ist.getUTCMinutes();
  const startM=555+Math.max(0,Math.floor((mins-555)/timeframe))*timeframe;
- const t=Math.floor(Date.UTC(ist.getUTCFullYear(),ist.getUTCMonth(),ist.getUTCDate(),0,startM)/1000);
- const price=Number(d.price);if(!Number.isFinite(price)||!loadedCandles.length)return;
+ const t=Math.floor(Date.UTC(ist.getUTCFullYear(),ist.getUTCMonth(),ist.getDate(),0,startM)/1000);
  const last=loadedCandles[loadedCandles.length-1];if(t<last.time)return;
  if(t>last.time){
   const c={time:t,open:price,high:price,low:price,close:price};loadedCandles.push(c);series.update(c);
  }else{
   last.high=Math.max(last.high,price);last.low=Math.min(last.low,price);last.close=price;series.update(last);
  }
- $('last').textContent=price.toFixed(2);
- $('change').textContent=(Number(d.change_pct)>=0?'+':'')+Number(d.change_pct).toFixed(2)+'%';
- $('mode').textContent='LIVE / '+(timeframe===60?'1H':timeframe===120?'2H':timeframe===240?'4H':timeframe+'M');
 }
 function init(){if(!window.LightweightCharts){msg('Chart library load ન થઈ. Internet તપાસો.');return}chart=LightweightCharts.createChart($('chart'),{layout:{background:{color:'#ffffff'},textColor:'#344054'},grid:{vertLines:{color:'#eef1f5'},horzLines:{color:'#eef1f5'}},timeScale:{timeVisible:true}});series=chart.addCandlestickSeries({upColor:'#24b47e',downColor:'#ef5350',borderUpColor:'#24b47e',borderDownColor:'#ef5350',wickUpColor:'#24b47e',wickDownColor:'#ef5350'})}
 const LINE_COLORS={ENTRY:'#111827',TARGET:'#16a34a',STOP:'#dc2626'};
@@ -107,7 +108,7 @@ function initProfiles(current){
 function setProfileSelect(){ $('profileSelect').value=['two','five','oneYear','eight'].includes(cfg.activeProfile)?cfg.activeProfile:'eight';historicalDaily=cfg.activeProfile==='oneYear';$('dailyChart').classList.toggle('active',historicalDaily); }
 async function settings(){try{cfg=(await api('/api/settings')).settings;initProfiles(cfg);let active=localStorage.getItem('combined4_active_profile')||'eight';if(!['two','five','oneYear','eight'].includes(active)||!profiles[active])active='eight';cfg.activeProfile=active;let p=profiles[active]||profiles.old;let applied=await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({base:p.base,indices:p.indices})});cfg=applied.settings;cfg.activeProfile=active;draw(cfg.indices);setProfileSelect();}catch(e){draw(defaults.map(([name,key,ref])=>({name,key,ref})));msg(e.message)}}
 async function save(){try{let d=await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...cfg,indices:values()})});cfg=d.settings;let active=$('profileSelect').value;profiles[active]={base:cfg.base||25000,indices:cfg.indices};storeProfiles();localStorage.setItem('combined4_active_profile',active);cfg.activeProfile=active;msg((active==='two'?'NIFTY Capital + NIFTY Total Market · Base 15,000':active==='breadth'?'NIFTY Total + Capital + Midcap 150 · Base 15,000':active==='four'?'NIFTY 50 + BANKNIFTY + FINNIFTY + NEXT 50 · Base 25,000':active==='five'?'NIFTY 50 + BANKNIFTY + FINNIFTY + NEXT 50 + Total Market · Base 25,000':active==='eight'?'Combined 6 Index · Base 25,000':'Combined 6 Index · Base 25,000')+' settings saved.')}catch(e){msg(e.message)}}
-async function switchProfile(){try{const id=$('profileSelect').value;let p=profiles[id];if(!p||!Array.isArray(p.indices)||!p.indices.length){initProfiles(cfg);p=profiles[id]}if(!p||!Array.isArray(p.indices)||!p.indices.length)throw Error('Profile data missing. Reload the page and try again.');msg('Switching to '+id+' profile…');const d=await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({base:p.base,indices:p.indices})});cfg=d.settings;cfg.activeProfile=id;localStorage.setItem('combined4_active_profile',id);draw(cfg.indices);historicalDaily=id==='oneYear';$('dailyChart').classList.toggle('active',historicalDaily);$('profileStatus').textContent='Active profile: '+(id==='oneYear'?'Combined 5 Index · 1 Year Historical · Base 25,000':id==='two'?'NIFTY Capital + NIFTY Total Market · Base 15,000':id==='breadth'?'NIFTY Total + Capital + Midcap 150 · Base 15,000':id==='four'?'NIFTY 50 + BANKNIFTY + FINNIFTY + NEXT 50 · Base 25,000':id==='five'?'NIFTY 50 + BANKNIFTY + FINNIFTY + NEXT 50 + Total Market · Base 25,000':id==='eight'?'Combined 6 Index · Base 25,000':'Combined 6 Index · Base 25,000');await refresh();if(id==='oneYear'){if(liveSource){liveSource.close();liveSource=null;}}else startLiveStream()}catch(e){msg('Profile switch error: '+e.message)}}
+async function switchProfile(){try{const id=$('profileSelect').value;let p=profiles[id];if(!p||!Array.isArray(p.indices)||!p.indices.length){initProfiles(cfg);p=profiles[id]}if(!p||!Array.isArray(p.indices)||!p.indices.length)throw Error('Profile data missing. Reload the page and try again.');msg('Switching to '+id+' profile…');const d=await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({base:p.base,indices:p.indices})});cfg=d.settings;cfg.activeProfile=id;localStorage.setItem('combined4_active_profile',id);draw(cfg.indices);historicalDaily=id==='oneYear';$('dailyChart').classList.toggle('active',historicalDaily);$('profileStatus').textContent='Active profile: '+(id==='oneYear'?'Combined 5 Index · 1 Year Historical · Base 25,000':id==='two'?'NIFTY Capital + NIFTY Total Market · Base 15,000':id==='breadth'?'NIFTY Total + Capital + Midcap 150 · Base 15,000':id==='four'?'NIFTY 50 + BANKNIFTY + FINNIFTY + NEXT 50 · Base 25,000':id==='five'?'NIFTY 50 + BANKNIFTY + FINNIFTY + NEXT 50 + Total Market · Base 25,000':id==='eight'?'Combined 6 Index · Base 25,000':'Combined 6 Index · Base 25,000');await refresh();startLiveStream()}catch(e){msg('Profile switch error: '+e.message)}}
 
 
 // AI Agent monitors all configured Combined Chart profiles
