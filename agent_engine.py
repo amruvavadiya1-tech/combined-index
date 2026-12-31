@@ -29,17 +29,16 @@ def analyse_chart(name: str, candles: list[dict[str, Any]], lines: list[dict[str
         return {"chart": name, "status": "GREEN_TARGET_TOUCHED", "signal": "NO_TRADE",
                 "current_price": price, "green_line_hit": True, "green_line": green_hit[0],
                 "message": "આ Combined Chartની Green Line touch થઈ; બધા ખુલ્લા Paper Trades Exit કરો."}
-    prior_close = float(previous["c"])
     for level in black:
-        # Downward approach from above + touch + running candle breaks previous candle high => CE.
-        if prior_close > level and lo <= level and hi > prev_hi:
+        # High/Low-only: previous candle stayed above the Black Line; current candle touches it and breaks previous HIGH => CE.
+        if float(previous["l"]) > level and lo <= level and hi > prev_hi:
             return {"chart": name, "status": "SIGNAL", "signal": "BUY",
                     "setup": "Black Line ઉપરથી નીચે touch + running candle previous candle HIGH breakout · BUY ATM CE",
                     "price": level, "entry_line": level, "stop_loss": level - 100.0,
                     "take_profit": next((x for x in sorted(green) if x > level), None),
                     "bar_time": current["t"], "current_price": price}
-        # Upward approach from below + touch + running candle breaks previous candle low => PE.
-        if prior_close < level and hi >= level and lo < prev_lo:
+        # High/Low-only: previous candle stayed below the Black Line; current candle touches it and breaks previous LOW => PE.
+        if float(previous["h"]) < level and hi >= level and lo < prev_lo:
             return {"chart": name, "status": "SIGNAL", "signal": "SELL",
                     "setup": "Black Line નીચેથી ઉપર touch + running candle previous candle LOW breakdown · BUY ATM PE",
                     "price": level, "entry_line": level, "stop_loss": level + 100.0,
