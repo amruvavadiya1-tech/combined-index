@@ -123,7 +123,11 @@ async function agentRender(d){
  $('agentDecision').textContent=x.reason||x.decision||'NO_TRADE';
  $('agentDecision').style.borderLeft='5px solid '+(x.decision==='BUY'?'#16865d':x.decision==='SELL'?'#d04444':'#98a2b3');
  $('agentCharts').innerHTML=charts.map(z=>'<div class="signal"><b>'+z.chart+'</b> · '+(z.status||'—')+' · '+(z.signal||'NO_TRADE')+'<br>'+(z.setup||z.message||'')+'<br>Entry '+(z.price??'—')+' · SL '+(z.stop_loss??'—')+' · Target '+(z.take_profit??'—')+'</div>').join('')+errors.map(z=>'<div class="signal" style="border-left:4px solid #d04444"><b>'+z.profile_id+' ERROR</b><br>'+z.message+'</div>').join('');
- // Automatic paper trading removed from the Free AI Agent.
+ await paperUpdateAutoTrades(charts);
+ for(const s of (x.signals||[])){
+  const k=[s.profile_id,s.signal,s.bar_time].join(':');
+  if(!agentSeenSignals.has(k)){agentSeenSignals.add(k);if(agentTimer)await paperAutoSignal(s.signal,s);}
+ }
 }
 async function agentAnalyse(){
  if(agentBusy)return;agentBusy=true;
@@ -139,8 +143,8 @@ async function agentAnalyse(){
 $('agentManual').onclick=agentAnalyse;
 $('agentAuto').onclick=()=>{
  if(agentTimer){clearInterval(agentTimer);agentTimer=null;$('agentAuto').textContent="Start Automatic Monitoring";$('agentStatus').textContent="Automatic monitoring બંધ.";return;}
- agentAnalyse();agentTimer=setInterval(agentAnalyse,15000);
- $('agentAuto').textContent="Stop Automatic Monitoring";$('agentStatus').textContent="Automatic monitoring ચાલુ · દર 15 સેકન્ડે બધા Combined Chartsનું data refresh કરશે · App ખુલ્લી હોવી જરૂરી.";
+ agentAnalyse();agentTimer=setInterval(agentAnalyse,5000);
+ $('agentAuto').textContent="Stop Automatic Monitoring";$('agentStatus').textContent="Automatic monitoring ચાલુ · દર 5 સેકન્ડે બધા Combined Chartsના Entry/Exit rules તપાસશે · App ખુલ્લી હોવી જરૂરી.";
 };
 
 $('refresh').onclick=refresh;$('profileSelect').onchange=()=>{const id=$('profileSelect').value;const p=profiles[id];if(p&&Array.isArray(p.indices))draw(p.indices);$('profileStatus').textContent='પસંદ કરેલી profileના fields દેખાડ્યા છે. Key/Reference Close ચકાસી Save કરો, પછી Switch chart દબાવો.'};
