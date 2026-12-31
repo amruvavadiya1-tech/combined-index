@@ -3,7 +3,7 @@ from typing import Any
 import pandas as pd
 
 
-def analyse_chart(name: str, candles: list[dict[str, Any]], lines: list[dict[str, Any]], live_price: float | None = None) -> dict[str, Any]:
+def analyse_chart(name: str, candles: list[dict[str, Any]], lines: list[dict[str, Any]], live_price: float | None = None, previous_live_price: float | None = None) -> dict[str, Any]:
     if len(candles) < 2:
         return {"chart": name, "status": "WAITING_DATA", "signal": "NO_TRADE", "message": "બે 15-minute candles જરૂરી છે."}
     black = [float(x["price"]) for x in lines if x.get("type") in ("ENTRY", "BLACK", "SUPPORT_RESISTANCE")]
@@ -31,7 +31,13 @@ def analyse_chart(name: str, candles: list[dict[str, Any]], lines: list[dict[str
     prev_hi, prev_lo = float(previous["h"]), float(previous["l"])
     current_price = float(live_price)
 
-    green_hit = [x for x in green if lo <= x <= hi]
+    green_hit = [
+        x for x in green
+        if lo <= x <= hi or (
+            previous_live_price is not None and
+            min(previous_live_price, current_price) <= x <= max(previous_live_price, current_price)
+        )
+    ]
     if green_hit:
         return {"chart": name, "status": "GREEN_TARGET_TOUCHED", "signal": "NO_TRADE",
                 "current_price": current_price, "green_line_hit": True, "green_line": green_hit[0],

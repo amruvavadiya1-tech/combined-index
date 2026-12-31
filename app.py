@@ -20,7 +20,7 @@ app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
 APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
 SETTINGS_PATH = os.environ.get("SETTINGS_PATH", "settings.json")
 API = "https://api.upstox.com"
-STATE = {"token": os.environ.get("UPSTOX_ACCESS_TOKEN", "").strip(), "cache": {}, "fails": {}, "live_prices": {}, "live_price_ts": {}, "agent_stream_keys": [], "live": {"connected": False, "price": None, "change_pct": None, "ts": None, "error": "Starting stream", "received": [], "tick_count": 0}}
+STATE = {"token": os.environ.get("UPSTOX_ACCESS_TOKEN", "").strip(), "cache": {}, "fails": {}, "live_prices": {}, "live_price_ts": {}, "agent_stream_keys": [], "agent_last_prices": {}, "live": {"connected": False, "price": None, "change_pct": None, "ts": None, "error": "Starting stream", "received": [], "tick_count": 0}}
 STREAM_LOCK = threading.Lock()
 STREAM_STOP = None
 STREAM_SOCKET = None
@@ -379,12 +379,18 @@ def agent_analyse():
                 for key in keys
             )
             live_price = None
+            previous_live_price = STATE["agent_last_prices"].get(profile_id)
             if fresh:
                 live_price = sum(
                     STATE["live_prices"][x["key"]] / x["ref"] * cfg["base"] / len(cfg["indices"])
                     for x in cfg["indices"]
                 )
-            result = analyse_chart(profile_id, candles, item.get("lines") or [], live_price=live_price)
+            result = analyse_chart(
+                profile_id, candles, item.get("lines") or [],
+                live_price=live_price, previous_live_price=previous_live_price
+            )
+            if fresh:
+                STATE["agent_last_prices"][profile_id] = live_price
             result["live_price_connected"] = bool(fresh)
             result["profile_id"] = profile_id
             results.append(result)
