@@ -19,7 +19,7 @@
 </div>
 <div class="panel" id="paperPanel">
  <b>INDEX OPTIONS · PAPER TRADING</b>
- <p class="muted">Virtual capital ₹1,00,000 · દરેક Combined Chart signal પર ચાર નિર્ધારિત ITM contractsમાં 1 lot paper entry · કોઈ real order નહીં.</p><p class="muted" id="paperAutoStatus">AI Agent Automatic Monitoring શરૂ હોય ત્યારે જ ચાર-contract Auto Paper Trading સક્રિય રહેશે.</p>
+ <p class="muted">Virtual capital ₹1,00,000 · દરેક Combined Chart signal પર ચાર નિર્ધારિત ATM contractsમાં 1 lot paper entry · કોઈ real order નહીં.</p><p class="muted" id="paperAutoStatus">AI Agent Automatic Monitoring શરૂ હોય ત્યારે જ ચાર-contract Auto Paper Trading સક્રિય રહેશે.</p>
  <div class="row"><div><label>Index</label><select id="paperSymbol"><option value="BANKNIFTY">BANKNIFTY</option><option value="NIFTY">NIFTY 50</option><option value="SENSEX" selected>SENSEX</option></select></div><div><label>Expiry</label><select id="paperExpiry"><option value="">Load expiry</option></select></div><div><label>Option Type</label><select id="paperType"><option value="CE">CE</option><option value="PE">PE</option></select></div><div><label>Strike (ATM default)</label><select id="paperStrike"><option value="">Load option chain</option></select></div></div>
  <div class="stats" style="margin-top:10px"><div><small>INDEX SPOT</small><b id="paperSpot">—</b></div><div><small>OPTION PREMIUM</small><b id="paperPremium">—</b></div><div><small>LOT SIZE</small><b id="paperLot">—</b></div></div>
  <div class="row" style="margin-top:10px"><button id="paperLoad">Load Options</button><button id="paperBuy">BUY 1 LOT (PAPER)</button></div>
@@ -173,16 +173,15 @@ async function paperAutoSignal(direction,signal){
   const cd=await api('/api/paper/chain?symbol='+spec.symbol+'&expiry='+expiry);
   const rows=(cd.rows||[]).filter(x=>x.strike!=null&&(type==='CE'?x.ce?.key:x.pe?.key));
   const spot=Number(rows.find(x=>Number(x.spot)>0)?.spot||0);
-  const itm=rows.filter(x=>type==='CE'?Number(x.strike)<spot:Number(x.strike)>spot);
-  if(!itm.length)throw Error('ITM strike unavailable');
-  const row=itm.reduce((best,x)=>Math.abs(Number(x.strike)-spot)<Math.abs(Number(best.strike)-spot)?x:best,itm[0]);
+  if(!rows.length)throw Error('ATM strike unavailable');
+  const row=rows.reduce((best,x)=>Math.abs(Number(x.strike)-spot)<Math.abs(Number(best.strike)-spot)?x:best,rows[0]);
   const side=type==='CE'?row.ce:row.pe,entry=Number(side?.ltp),qty=Number(ed.lot_size||0);
   if(!(entry>0)||!(qty>0))throw Error('Premium/lot size unavailable');
   if(entry*qty>paperCash())throw Error('Virtual capital insufficient');
   const id=[signal.profile_id,signal.bar_time,spec.symbol,spec.mode,direction].join('_');
   if(paperRows.some(t=>t.id===id))throw Error('Duplicate signal');
   paperRows.push({id,symbol:spec.symbol,expiry,expiryMode:spec.mode,type,strike:Number(row.strike),key:side.key,entry,ltp:entry,qty,sl:0,target:0,status:'OPEN',autoSignal:direction,sourceProfile:signal.profile_id,sourceEntry:Number(signal.price),underlyingSL:Number(signal.stop_loss),underlyingTarget:Number(signal.take_profit),openedAt:new Date().toISOString()});
-  made.push(spec.symbol+' '+spec.mode+' '+type+' ITM '+row.strike);
+  made.push(spec.symbol+' '+spec.mode+' '+type+' ATM '+row.strike);
  }catch(e){failed.push(spec.symbol+' '+spec.mode+': '+e.message)}} 
  paperSaveState();$('paperAutoStatus').textContent='Auto Paper '+direction+' · '+signal.profile_id+' · '+made.length+'/4 entries · '+made.join(' | ')+(failed.length?' · '+failed.join(' | '):'');
  }finally{paperAutoBusy=false;}
