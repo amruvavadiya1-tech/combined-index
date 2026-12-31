@@ -142,7 +142,7 @@ def _stream_worker(stop_event):
     while not stop_event.is_set():
         token = STATE['token']; cfg = load_cfg()
         keys = STATE.get('agent_stream_keys') or [x['key'] for x in cfg['indices'] if x.get('key')]
-        if not token or len(keys) != len(cfg['indices']) or len(keys) not in (2, 3, 4, 5, 7, 8):
+        if not token or not keys:
             STATE['live'].update({'connected': False, 'error': 'Token or instrument keys missing'})
             stop_event.wait(3); continue
         try:
