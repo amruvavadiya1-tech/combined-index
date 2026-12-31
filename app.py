@@ -341,7 +341,7 @@ def agent_analyse():
             cfg = clean_cfg(item.get("profile") or {})
             frames = live_frames(cfg)
             combined = combine(frames, cfg)
-            candles_df = resample(combined, 25)
+            candles_df = resample(combined, 15)
             candles = [{"t": int(pd.Timestamp(t).tz_localize("Asia/Kolkata").timestamp()), "o": float(r.open), "h": float(r.high),
                         "l": float(r.low), "c": float(r.close)} for t, r in candles_df.iterrows()]
             result = analyse_chart(profile_id, candles, item.get("lines") or [])
@@ -351,7 +351,7 @@ def agent_analyse():
             errors.append({"profile_id": str(item.get("id", "profile")), "message": str(exc)})
     signals = [x for x in results if x.get("signal") in ("BUY", "SELL")]
     return jsonify(ok=True, updated=pd.Timestamp.now(tz="Asia/Kolkata").strftime("%H:%M:%S"),
-                   timeframe=25, decision={"decision": signals[0]["signal"] if signals else "NO_TRADE",
+                   timeframe=15, decision={"decision": signals[0]["signal"] if signals else "NO_TRADE",
                    "reason": (str(len(signals)) + " Combined Chart signal(s)") if signals else "હાલ કોઈ પુષ્ટિ થયેલો signal નથી.",
                    "charts": results, "signals": signals, "errors": errors})
 
