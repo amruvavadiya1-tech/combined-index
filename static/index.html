@@ -119,10 +119,10 @@ function agentActiveLines(id){
  return rows.map(x=>({type:x.type==='TP'?'TARGET':x.type,price:Number(x.price)})).filter(x=>(x.type==='ENTRY'||x.type==='TARGET')&&x.price>0);
 }
 async function agentRender(d){
- const x=d.decision||{},charts=x.charts||[];
+ const x=d.decision||{},charts=x.charts||[],errors=x.errors||[];
  $('agentDecision').textContent=x.reason||x.decision||'NO_TRADE';
  $('agentDecision').style.borderLeft='5px solid '+(x.decision==='BUY'?'#16865d':x.decision==='SELL'?'#d04444':'#98a2b3');
- $('agentCharts').innerHTML=charts.map(z=>'<div class="signal"><b>'+z.chart+'</b> · '+(z.status||'—')+' · '+(z.signal||'NO_TRADE')+'<br>'+(z.setup||z.message||'')+'<br>Entry '+(z.price??'—')+' · SL '+(z.stop_loss??'—')+' · Target '+(z.take_profit??'—')+'</div>').join('');
+ $('agentCharts').innerHTML=charts.map(z=>'<div class="signal"><b>'+z.chart+'</b> · '+(z.status||'—')+' · '+(z.signal||'NO_TRADE')+'<br>'+(z.setup||z.message||'')+'<br>Entry '+(z.price??'—')+' · SL '+(z.stop_loss??'—')+' · Target '+(z.take_profit??'—')+'</div>').join('')+errors.map(z=>'<div class="signal" style="border-left:4px solid #d04444"><b>'+z.profile_id+' ERROR</b><br>'+z.message+'</div>').join('');
  paperUpdateAutoTrades(charts);
  for(const s of (x.signals||[])){const k=[s.profile_id,s.signal,s.bar_time].join(':');if(!agentSeenSignals.has(k)){agentSeenSignals.add(k);if(agentTimer)await paperAutoSignal(s.signal,s);}}
 }
@@ -131,6 +131,7 @@ async function agentAnalyse(){
  try{
   const ids=['two','five','oneYear','eight'];
   const payload=ids.filter(id=>profiles[id]?.indices?.length).map(id=>({id,profile:profiles[id],lines:agentActiveLines(id)}));
+  if(!payload.length)throw Error('કોઈ Combined Chart profile load નથી. પહેલાં Switch chart કરો.');
   const d=await api('/api/agent/analyse',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({profiles:payload})});
   await agentRender(d);$('agentStatus').textContent='છેલ્લું વિશ્લેષણ: '+d.updated+' · '+(agentTimer?'બધા Combined Chartsનું monitoring ચાલુ':'Manual analysis');
  }catch(e){$('agentStatus').textContent='Agent error: '+e.message}
