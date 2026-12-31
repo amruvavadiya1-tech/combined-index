@@ -1,4 +1,4 @@
-"""Combined-chart black-line touch plus previous-candle breakout paper signal rules."""
+"""Combined-chart black-line touch plus current-price breakout paper signal rules."""
 from typing import Any
 import pandas as pd
 
@@ -21,28 +21,39 @@ def analyse_chart(name: str, candles: list[dict[str, Any]], lines: list[dict[str
     current_start = pd.Timestamp.fromtimestamp(int(current["t"]), tz="Asia/Kolkata")
     if now >= current_start + pd.Timedelta(minutes=15):
         return {"chart": name, "status": "WAITING_CANDLE", "signal": "NO_TRADE", "message": "ચાલુ 15-minute candle ઉપલબ્ધ નથી."}
+
+    # Current price is the latest available close in the combined intraday data.
+    # Entry confirmation compares this price—not the running candle's high/low—
+    # against the previous completed 15-minute candle's high/low.
     hi, lo = float(current["h"]), float(current["l"])
     prev_hi, prev_lo = float(previous["h"]), float(previous["l"])
-    price = float(current["c"])
+    current_price = float(current["c"])
+
     green_hit = [x for x in green if lo <= x <= hi]
     if green_hit:
         return {"chart": name, "status": "GREEN_TARGET_TOUCHED", "signal": "NO_TRADE",
-                "current_price": price, "green_line_hit": True, "green_line": green_hit[0],
+                "current_price": current_price, "green_line_hit": True, "green_line": green_hit[0],
                 "message": "આ Combined Chartની Green Line touch થઈ; બધા ખુલ્લા Paper Trades Exit કરો."}
+
     for level in black:
-        # High/Low-only: previous candle stayed above the Black Line; current candle touches it and breaks previous HIGH => CE.
-        if float(previous["l"]) > level and lo <= level and hi > prev_hi:
+        # BUY ATM CE: price approaches from above, touches the Black Line,
+        # then current price trades above the previous completed candle's HIGH.
+        if float(previous["l"]) > level and lo <= level and current_price > prev_hi:
             return {"chart": name, "status": "SIGNAL", "signal": "BUY",
-                    "setup": "Black Line ઉપરથી નીચે touch + running candle previous candle HIGH breakout · BUY ATM CE",
+                    "setup": "Black Line ઉપરથી નીચે touch + current price previous completed 15-minute candle HIGH breakout · BUY ATM CE",
                     "price": level, "entry_line": level, "stop_loss": level - 100.0,
                     "take_profit": next((x for x in sorted(green) if x > level), None),
-                    "bar_time": current["t"], "current_price": price}
-        # High/Low-only: previous candle stayed below the Black Line; current candle touches it and breaks previous LOW => PE.
-        if float(previous["h"]) < level and hi >= level and lo < prev_lo:
+                    "bar_time": current["t"], "current_price": current_price}
+
+        # BUY ATM PE: price approaches from below, touches the Black Line,
+        # then current price trades below the previous completed candle's LOW.
+        if float(previous["h"]) < level and hi >= level and current_price < prev_lo:
             return {"chart": name, "status": "SIGNAL", "signal": "SELL",
-                    "setup": "Black Line નીચેથી ઉપર touch + running candle previous candle LOW breakdown · BUY ATM PE",
+                    "setup": "Black Line નીચેથી ઉપર touch + current price previous completed 15-minute candle LOW breakdown · BUY ATM PE",
                     "price": level, "entry_line": level, "stop_loss": level + 100.0,
                     "take_profit": next((x for x in sorted(green, reverse=True) if x < level), None),
-                    "bar_time": current["t"], "current_price": price}
+                    "bar_time": current["t"], "current_price": current_price}
+
     return {"chart": name, "status": "MONITORING", "signal": "NO_TRADE",
-            "current_price": price, "message": "Black Line touch અને previous candle breakout confirmationની રાહમાં."}
+            "current_price": current_price,
+            "message": "Black Line touch અને previous completed 15-minute candle HIGH/LOWની current-price breakout confirmationની રાહમાં."}
