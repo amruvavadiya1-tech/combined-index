@@ -352,6 +352,7 @@ def agent_stream_config():
         return jsonify(ok=False, error=str(exc)), 400
     if set(keys) != set(STATE.get("agent_stream_keys") or []):
         STATE["agent_stream_keys"] = keys
+        STATE["live_price_ts"] = {}
         restart_market_stream()
     return jsonify(ok=True, subscribed=len(keys), message="Upstox live LTP subscription configured.")
 
