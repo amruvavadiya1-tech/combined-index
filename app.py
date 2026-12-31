@@ -342,7 +342,7 @@ def agent_analyse():
             frames = live_frames(cfg)
             combined = combine(frames, cfg)
             candles_df = resample(combined, 25)
-            candles = [{"t": int(t.timestamp()), "o": float(r.open), "h": float(r.high),
+            candles = [{"t": int(pd.Timestamp(t).tz_localize("Asia/Kolkata").timestamp()), "o": float(r.open), "h": float(r.high),
                         "l": float(r.low), "c": float(r.close)} for t, r in candles_df.iterrows()]
             result = analyse_chart(profile_id, candles, item.get("lines") or [])
             result["profile_id"] = profile_id
