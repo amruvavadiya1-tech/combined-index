@@ -47,7 +47,7 @@ def analyse_chart(name: str, candles: list[dict[str, Any]], lines: list[dict[str
     # A touch is recorded when a 15-minute candle range or live tick crosses a line.
     touched = {round(float(x), 4) for x in (touched_levels or [])}
     for level in black:
-        if any(float(c["l"]) <= level <= float(c["h"]) for c in candles):
+        if any(float(c["l"]) <= level <= float(c["h"]) for c in todays):
             touched.add(round(level, 4))
         if previous_live_price is not None and min(float(previous_live_price), current_price) <= level <= max(float(previous_live_price), current_price):
             touched.add(round(level, 4))
