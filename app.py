@@ -385,13 +385,18 @@ def agent_analyse():
                     STATE["live_prices"][x["key"]] / x["ref"] * cfg["base"] / len(cfg["indices"])
                     for x in cfg["indices"]
                 )
+            today_key = pd.Timestamp.now(tz="Asia/Kolkata").date().isoformat()
+            touch_state = STATE["agent_touched_levels"].get(profile_id) or {}
+            if touch_state.get("date") != today_key:
+                touch_state = {"date": today_key, "levels": []}
             result = analyse_chart(
                 profile_id, candles, item.get("lines") or [],
                 live_price=live_price, previous_live_price=previous_live_price,
-                touched_levels=STATE["agent_touched_levels"].get(profile_id, [])
+                touched_levels=touch_state["levels"]
             )
             if result.get("touched_levels") is not None:
-                STATE["agent_touched_levels"][profile_id] = result["touched_levels"]
+                touch_state["levels"] = result["touched_levels"]
+            STATE["agent_touched_levels"][profile_id] = touch_state
             if fresh:
                 STATE["agent_last_prices"][profile_id] = live_price
             result["live_price_connected"] = bool(fresh)
