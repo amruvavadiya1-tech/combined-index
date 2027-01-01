@@ -3,7 +3,7 @@ from typing import Any
 import pandas as pd
 
 
-def analyse_chart(name: str, candles: list[dict[str, Any]], lines: list[dict[str, Any]], live_price: float | None = None, previous_live_price: float | None = None) -> dict[str, Any]:
+def analyse_chart(name: str, candles: list[dict[str, Any]], lines: list[dict[str, Any]], live_price: float | None = None, previous_live_price: float | None = None, touched_levels: list[float] | None = None) -> dict[str, Any]:
     if len(candles) < 2:
         return {"chart": name, "status": "WAITING_DATA", "signal": "NO_TRADE", "message": "બે 15-minute candles જરૂરી છે."}
     black = [float(x["price"]) for x in lines if x.get("type") in ("ENTRY", "BLACK", "SUPPORT_RESISTANCE")]
@@ -43,25 +43,36 @@ def analyse_chart(name: str, candles: list[dict[str, Any]], lines: list[dict[str
                 "current_price": current_price, "green_line_hit": True, "green_line": green_hit[0],
                 "message": "આ Combined Chartની Green Line touch થઈ; બધા ખુલ્લા Paper Trades Exit કરો."}
 
+    # Remember every Black Line touch across candles and monitoring cycles.
+    # A touch is recorded when a 15-minute candle range or live tick crosses a line.
+    touched = {round(float(x), 4) for x in (touched_levels or [])}
     for level in black:
-        # BUY ATM CE: price approaches from above, touches the Black Line,
-        # then current price trades above the previous completed candle's HIGH.
-        if float(previous["l"]) > level and lo <= level and current_price > prev_hi:
+        if any(float(c["l"]) <= level <= float(c["h"]) for c in todays):
+            touched.add(round(level, 4))
+        if previous_live_price is not None and min(float(previous_live_price), current_price) <= level <= max(float(previous_live_price), current_price):
+            touched.add(round(level, 4))
+
+    for level in black:
+        if round(level, 4) not in touched:
+            continue
+        # Once a Black Line has been touched, a later live LTP breakout
+        # of the previous completed 15-minute candle confirms the entry.
+        if current_price > prev_hi:
             return {"chart": name, "status": "SIGNAL", "signal": "BUY",
-                    "setup": "Black Line ઉપરથી નીચે touch + current price previous completed 15-minute candle HIGH breakout · BUY ATM CE",
+                    "setup": "Black Line touch recorded + live price broke previous completed 15-minute candle HIGH · BUY ATM CE",
                     "price": level, "entry_line": level, "stop_loss": level - 100.0,
                     "take_profit": next((x for x in sorted(green) if x > level), None),
-                    "bar_time": current["t"], "current_price": current_price}
+                    "bar_time": current["t"], "current_price": current_price,
+                    "black_line_touched": True, "touched_levels": sorted(touched)}
 
-        # BUY ATM PE: price approaches from below, touches the Black Line,
-        # then current price trades below the previous completed candle's LOW.
-        if float(previous["h"]) < level and hi >= level and current_price < prev_lo:
+        if current_price < prev_lo:
             return {"chart": name, "status": "SIGNAL", "signal": "SELL",
-                    "setup": "Black Line નીચેથી ઉપર touch + current price previous completed 15-minute candle LOW breakdown · BUY ATM PE",
+                    "setup": "Black Line touch recorded + live price broke previous completed 15-minute candle LOW · BUY ATM PE",
                     "price": level, "entry_line": level, "stop_loss": level + 100.0,
                     "take_profit": next((x for x in sorted(green, reverse=True) if x < level), None),
-                    "bar_time": current["t"], "current_price": current_price}
+                    "bar_time": current["t"], "current_price": current_price,
+                    "black_line_touched": True, "touched_levels": sorted(touched)}
 
     return {"chart": name, "status": "MONITORING", "signal": "NO_TRADE",
-            "current_price": current_price,
-            "message": "Black Line touch અને previous completed 15-minute candle HIGH/LOWની current-price breakout confirmationની રાહમાં."}
+            "current_price": current_price, "black_line_touched": bool(touched), "touched_levels": sorted(touched),
+            "message": ("Black Line touch થઈ ગઈ છે; previous completed 15-minute candle HIGH/LOW breakoutની રાહમાં." if touched else "Black Line touchની રાહમાં.")}

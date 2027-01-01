@@ -20,7 +20,7 @@ app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
 APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
 SETTINGS_PATH = os.environ.get("SETTINGS_PATH", "settings.json")
 API = "https://api.upstox.com"
-STATE = {"token": os.environ.get("UPSTOX_ACCESS_TOKEN", "").strip(), "cache": {}, "fails": {}, "live_prices": {}, "live_price_ts": {}, "agent_stream_keys": [], "agent_last_prices": {}, "live": {"connected": False, "price": None, "change_pct": None, "ts": None, "error": "Starting stream", "received": [], "tick_count": 0}}
+STATE = {"token": os.environ.get("UPSTOX_ACCESS_TOKEN", "").strip(), "cache": {}, "fails": {}, "live_prices": {}, "live_price_ts": {}, "agent_stream_keys": [], "agent_last_prices": {}, "agent_touched_levels": {}, "live": {"connected": False, "price": None, "change_pct": None, "ts": None, "error": "Starting stream", "received": [], "tick_count": 0}}
 STREAM_LOCK = threading.Lock()
 STREAM_STOP = None
 STREAM_SOCKET = None
@@ -385,10 +385,18 @@ def agent_analyse():
                     STATE["live_prices"][x["key"]] / x["ref"] * cfg["base"] / len(cfg["indices"])
                     for x in cfg["indices"]
                 )
+            today_key = pd.Timestamp.now(tz="Asia/Kolkata").date().isoformat()
+            touch_state = STATE["agent_touched_levels"].get(profile_id) or {}
+            if touch_state.get("date") != today_key:
+                touch_state = {"date": today_key, "levels": []}
             result = analyse_chart(
                 profile_id, candles, item.get("lines") or [],
-                live_price=live_price, previous_live_price=previous_live_price
+                live_price=live_price, previous_live_price=previous_live_price,
+                touched_levels=touch_state["levels"]
             )
+            if result.get("touched_levels") is not None:
+                touch_state["levels"] = result["touched_levels"]
+            STATE["agent_touched_levels"][profile_id] = touch_state
             if fresh:
                 STATE["agent_last_prices"][profile_id] = live_price
             result["live_price_connected"] = bool(fresh)
