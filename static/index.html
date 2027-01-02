@@ -133,7 +133,7 @@ async function agentRender(d){
 async function agentAnalyse(){
  if(agentBusy)return;agentBusy=true;
  try{
-  const ids=['five','oneYear','eight','bankfin'];
+  const ids=['five','oneYear','eight','bankfin','snsxss'];
   const payload=ids.filter(id=>profiles[id]?.indices?.length).map(id=>({id,profile:profiles[id],lines:agentActiveLines(id)}));
   if(!payload.length)throw Error('કોઈ Combined Chart profile load નથી. પહેલાં Switch chart કરો.');
   if(!agentStreamConfigured){
